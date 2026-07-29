@@ -364,7 +364,11 @@ export class GameEngine {
     });
 
     if (followed) {
-      // 揭示红方身份
+      // 跟报后，确定所有4人的身份：爆3者和跟报者是红方，其余两人是黑方
+      for (let i = 0; i < this.state.playerCount; i++) {
+        this.revealedFactions.add(i);
+      }
+      // 揭示所有阵营
       this.broadcast({
         type: 'SERVER_FACTION_REVEALED',
         seats: this.getPublicSeats(),
