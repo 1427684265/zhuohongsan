@@ -252,6 +252,16 @@ function onServerMessage(msg: any) {
       renderAll();
       break;
 
+    case 'SERVER_FOLLOW_BOMB3_DECISION':
+      if (msg.needDecision) {
+        addLog('❓ 红桃3玩家已爆3！你是否跟报？（跟报将公开红方身份）');
+        showBtns(['btnFollow', 'btnNoFollow']);
+        setText('🤝 是否跟报？');
+        isWaitingForAction = true;
+      }
+      renderAll();
+      break;
+
     case 'SERVER_FOLLOW_BOMB3_RESULT':
       addLog(msg.followed
         ? `🤝 座位${msg.seatIndex + 1} <b>跟报</b>！公开红方身份`

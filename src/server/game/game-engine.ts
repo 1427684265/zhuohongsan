@@ -24,6 +24,7 @@ export class GameEngine {
   private factionResult: ReturnType<typeof determineFactions> | null = null;
   private bomb3Asked: Set<number> = new Set(); // 已经问过爆3的座位号
   private heart5LiberatorSeat: number = -1; // 红桃5解放者的座位号
+  private heart5HolderSeat: number = -1; // 红桃5持有者的座位号
   private revealedFactions: Set<number> = new Set(); // 已公开阵营的座位号
 
   constructor(seats: ISeat[], transport: ITransport) {
@@ -92,6 +93,7 @@ export class GameEngine {
 
     // 找到红桃5持有者
     const heart5Seat = this.state.hands.findIndex(hand => !!findHeart5(hand));
+    this.heart5HolderSeat = heart5Seat; // 记录红桃5持有者
 
     if (heart5Seat >= 0) {
       // 询问红桃5持有者是否解放
@@ -134,13 +136,13 @@ export class GameEngine {
   private async enterPlayPhase(): Promise<void> {
     this.state.phase = this.state.hasPlayedBefore ? GamePhase.Playing : GamePhase.FirstPlay;
 
-    // 首轮出牌权给红桃5解放者
+    // 首轮出牌权给红桃5持有者（无论是否解放）
     if (!this.state.hasPlayedBefore) {
-      if (this.heart5LiberatorSeat >= 0) {
-        // 解放者先出牌
-        this.state.currentSeatIndex = this.heart5LiberatorSeat;
+      if (this.heart5HolderSeat >= 0) {
+        // 红桃5持有者先出牌
+        this.state.currentSeatIndex = this.heart5HolderSeat;
       } else {
-        // 没有解放时，给座位0
+        // 没有红桃5时（异常情况），给座位0
         this.state.currentSeatIndex = 0;
       }
     }
@@ -330,15 +332,15 @@ export class GameEngine {
       );
 
       if (diamond3Seat >= 0 && diamond3Seat !== seatIndex) {
-        await this.handleFollowBomb3Decision(diamond3Seat);
+        await this.handleFollowBomb3Decision(diamond3Seat, seatIndex);
       }
     }
   }
 
   /** 处理跟报决策 */
-  private async handleFollowBomb3Decision(seatIndex: number): Promise<void> {
+  private async handleFollowBomb3Decision(seatIndex: number, bomb3TriggerSeat: number): Promise<void> {
     this.sendToClient(seatIndex, {
-      type: 'SERVER_BOMB3_DECISION',
+      type: 'SERVER_FOLLOW_BOMB3_DECISION',
       needDecision: true,
     });
 
@@ -349,8 +351,10 @@ export class GameEngine {
 
     const followed = action.type === ActionType.FollowBomb3 && action.follow;
     if (followed) {
-      this.revealedFactions.add(seatIndex);
       this.state.followBomb3Seat = seatIndex;
+      // 跟报后，爆3者和跟报者都是红方
+      this.revealedFactions.add(bomb3TriggerSeat); // 爆3者是红方
+      this.revealedFactions.add(seatIndex); // 跟报者也是红方
     }
 
     this.broadcast({
@@ -360,7 +364,6 @@ export class GameEngine {
     });
 
     if (followed) {
-      this.revealedFactions.add(seatIndex);
       // 揭示红方身份
       this.broadcast({
         type: 'SERVER_FACTION_REVEALED',

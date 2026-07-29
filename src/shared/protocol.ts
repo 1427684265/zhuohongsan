@@ -149,6 +149,12 @@ export interface ServerBomb3Decision {
   needDecision: boolean;
 }
 
+export interface ServerFollowBomb3Decision {
+  type: 'SERVER_FOLLOW_BOMB3_DECISION';
+  /** 是否需要你决策（你是方块3持有者） */
+  needDecision: boolean;
+}
+
 export interface ServerFollowBomb3Result {
   type: 'SERVER_FOLLOW_BOMB3_RESULT';
   seatIndex: number;
@@ -235,6 +241,7 @@ export type ServerMessage =
   | ServerPlayError
   | ServerBomb3Triggered
   | ServerBomb3Decision
+  | ServerFollowBomb3Decision
   | ServerFollowBomb3Result
   | ServerFactionRevealed
   | ServerIdentityHint
