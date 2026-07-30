@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>捉红三</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+
+    :root{
+      --gold:#ffd700;
+      --gold-dark:#c8a000;
+      --deep-blue:#05142d;
+      --panel-blue:rgba(8,28,60,0.62);
+      --panel-border:rgba(255,255,255,0.10);
+    }
+
+    body{
+      font-family:'PingFang SC','Microsoft YaHei',sans-serif;
+      color:#fff;
+      min-height:100vh;
+      overflow:hidden;
+      background:
+        /* vignette 暗角 */
+        radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,0.55) 100%),
+        /* 桌面主渐变 */
+        radial-gradient(ellipse at 50% 40%, #1a5fa0 0%, #0c3060 45%, #041228 100%),
+        /* 暗纹斜线 */
+        repeating-linear-gradient(60deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 6px),
+        repeating-linear-gradient(-30deg, rgba(255,255,255,0.02) 0px, rgba(255,255,255,0.02) 1px, transparent 1px, transparent 8px);
+      background-blend-mode:normal,normal,overlay,overlay;
+      display:flex;flex-direction:column;
+      padding-top:env(safe-area-inset-top,0px);
+      padding-bottom:env(safe-area-inset-bottom,0px);
+    }
+
+    /* ===== 顶部磨砂导航条 ===== */
+    #topBar{
+      height:46px;
+      background:rgba(4,18,40,0.72);
+      backdrop-filter:blur(14px);
+      -webkit-backdrop-filter:blur(14px);
+      display:flex;align-items:center;justify-content:space-between;
+      padding:0 12px;
+      z-index:50;flex-shrink:0;
+      border-bottom:1px solid rgba(255,255,255,0.06);
+    }
+    #topBar .icon-btn{
+      width:34px;height:34px;
+      display:flex;align-items:center;justify-content:center;
+      background:transparent;border:none;border-radius:50%;
+      cursor:pointer;transition:background .2s;
+    }
+    #topBar .icon-btn:active{background:rgba(255,255,255,0.12);}
+    #topBar .icon-btn svg{width:22px;height:22px;stroke:#e2e8f0;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+    #topBar .right-icons{display:flex;align-items:center;gap:6px;}
+
+    /* ===== 牌桌主体 ===== */
+    #table{
+      flex:1;position:relative;overflow:hidden;
+    }
+
+    /* 中央装饰 LOGO（底层水印） */
+    #logoMark{
+      position:absolute;
+      left:50%;top:50%;transform:translate(-50%,-50%);
+      pointer-events:none;z-index:1;
+      display:flex;flex-direction:column;align-items:center;gap:8px;
+      opacity:0.09;
+    }
+    #logoMark .logo-text{
+      font-size:60px;font-weight:900;letter-spacing:16px;
+      color:#fff;text-shadow:0 0 40px rgba(255,255,255,0.2);
+    }
+    #logoMark .logo-suit{
+      width:76px;height:76px;
+      fill:#e02020;
+      filter:drop-shadow(0 0 20px rgba(224,32,32,0.3));
+    }
+
+    /* ===== 对手座位（横屏环形） ===== */
+    .seat{position:absolute;z-index:10;}
+    #seatTop{left:50%;top:10px;transform:translateX(-50%);}
+    #seatLeft{left:14px;top:50%;transform:translateY(-50%);}
+    #seatRight{right:14px;top:50%;transform:translateY(-50%);}
+
+    /* 玩家信息卡：磨砂玻璃 */
+    .player-box{
+      background:var(--panel-blue);
+      backdrop-filter:blur(12px);
+      -webkit-backdrop-filter:blur(12px);
+      border-radius:16px;
+      padding:8px 10px;
+      text-align:center;
+      border:1px solid var(--panel-border);
+      box-shadow:0 6px 18px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.06);
+      transition:box-shadow .3s,border-color .3s;
+      min-width:68px;
+      display:flex;flex-direction:column;align-items:center;gap:4px;
+    }
+    .player-box.eliminated{opacity:.35;}
+    .player-box.active{
+      border-color:rgba(255,215,0,0.45);
+      box-shadow:0 0 0 1px rgba(255,215,0,0.35),0 0 20px rgba(255,215,0,0.25),0 6px 18px rgba(0,0,0,0.28);
+    }
+
+    .avatar-wrap{
+      width:42px;height:42px;border-radius:50%;
+      display:flex;align-items:center;justify-content:center;
+      position:relative;
+      background:linear-gradient(145deg,#2a5f9e,#183a6e);
+      box-shadow:0 3px 10px rgba(0,0,0,0.35);
+      transition:box-shadow .3s;
+    }
+    .player-box.active .avatar-wrap{
+      box-shadow:0 0 0 2px rgba(255,215,0,0.6),0 0 16px rgba(255,215,0,0.45),0 3px 10px rgba(0,0,0,0.35);
+    }
+    .avatar-wrap .avatar-img{
+      width:38px;height:38px;border-radius:50%;
+      object-fit:cover;
+      display:none;
+    }
+    .avatar-wrap .avatar-icon{
+      width:22px;height:22px;
+      stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
+    }
+    .avatar-wrap.ai .avatar-icon{display:block;}
+    .avatar-wrap.human .avatar-img{display:block;}
+
+    .pname{font-size:11px;color:#f1f5f9;font-weight:600;white-space:nowrap;max-width:72px;overflow:hidden;text-overflow:ellipsis;line-height:1.2;}
+
+    /* 对手手牌堆叠（牌背图标，剩余牌数标注于其上） */
+    .opp-cards{
+      position:relative;
+      width:30px;height:38px;
+      margin-top:3px;
+    }
+    .opp-cards::before,
+    .opp-cards::after{
+      content:'';position:absolute;
+      width:26px;height:34px;
+      background:linear-gradient(145deg,#1a4a8a,#0d2a52);
+      border:1px solid rgba(255,255,255,0.14);
+      border-radius:5px;
+      box-shadow:0 2px 6px rgba(0,0,0,0.45);
+    }
+    .opp-cards::before{top:4px;left:3px;transform:rotate(-7deg);opacity:.55;}
+    .opp-cards::after {top:2px;left:1px;transform:rotate(-3deg);opacity:.75;}
+    .opp-card-top{
+      position:absolute;top:0;left:2px;
+      width:26px;height:34px;
+      background:linear-gradient(145deg,#1e5498,#0d2a52);
+      border:1px solid rgba(255,255,255,0.22);
+      border-radius:5px;
+      box-shadow:0 3px 8px rgba(0,0,0,0.55);
+      display:flex;align-items:center;justify-content:center;
+      font-size:12px;font-weight:900;color:#fff;
+    }
+    .opp-card-top .cnt-badge{
+      min-width:16px;height:16px;padding:0 4px;
+      background:rgba(255,215,0,0.85);
+      color:#2a1600;border-radius:8px;
+      font-size:10px;line-height:16px;font-weight:800;
+      text-align:center;
+      box-shadow:0 1px 3px rgba(0,0,0,0.4);
+    }
+
+    /* ===== 中央出牌区（仅展示已出的牌） ===== */
+    #centerArea{
+      position:absolute;
+      left:50%;top:40%;transform:translate(-50%,-50%);
+      max-width:70%;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+      z-index:5;
+    }
+    #playedLabel{
+      font-size:11px;color:rgba(255,255,255,0.45);letter-spacing:1px;
+      min-height:16px;
+    }
+    .played-row{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;min-height:56px;}
+
+    /* ===== 居中决策区（提示文字 + 决策按钮，不遮挡LOGO与手牌） ===== */
+    #decisionArea{
+      position:absolute;
+      left:50%;top:56%;transform:translate(-50%,-50%);
+      display:flex;flex-direction:column;align-items:center;gap:8px;
+      z-index:15;pointer-events:none;
+    }
+    #decisionArea > *{pointer-events:auto;}
+    #actionText{
+      font-size:16px;color:#ffd700;font-weight:600;
+      text-shadow:0 2px 10px rgba(0,0,0,0.65);
+      min-height:22px;text-align:center;letter-spacing:2px;
+    }
+    #actionText:empty{min-height:0;}
+    #decisionBtns{
+      display:flex;gap:10px;justify-content:center;flex-wrap:wrap;
+    }
+
+    /* ===== 扑克牌 ===== */
+    .card{
+      width:54px;height:76px;
+      background:linear-gradient(160deg,#fff 0%,#f2f2f2 100%);
+      border-radius:10px;border:1px solid #d0d0d0;
+      display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;
+      padding:4px 5px;
+      font-weight:bold;cursor:pointer;
+      transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;
+      box-shadow:0 6px 12px rgba(0,0,0,0.32),0 2px 4px rgba(0,0,0,0.15);
+      user-select:none;flex-shrink:0;position:relative;
+    }
+    .card.red{color:#e02020;}
+    .card.black{color:#1a1a2e;}
+    .card.joker-red{color:#e02020;background:linear-gradient(160deg,#fff5f5,#ffe8e8);}
+    .card.joker-black{color:#1a1a2e;background:linear-gradient(160deg,#f5f5f5,#e8e8e8);}
+    .card .corner-tl{display:flex;flex-direction:column;align-items:center;line-height:1;}
+    .card .corner-tl .c-rank{font-size:16px;font-weight:900;line-height:1.1;}
+    .card .corner-tl .c-suit{font-size:12px;line-height:1;}
+    .card .center-suit{position:absolute;bottom:4px;right:5px;font-size:28px;line-height:1;opacity:.9;}
+    .card:hover:not(.card-played){transform:translateY(-14px);box-shadow:0 14px 26px rgba(0,0,0,0.38);}
+    .card.selected{
+      transform:translateY(-22px);
+      border-color:#fff;border-width:2px;
+      box-shadow:0 0 0 2px rgba(255,255,255,0.9),0 0 22px rgba(255,255,255,0.5),0 10px 28px rgba(0,0,0,0.35);
+      z-index:100;
+    }
+
+    /* 出牌区小牌 */
+    .card.card-played{width:40px;height:56px;cursor:default;padding:2px 4px;box-shadow:0 3px 7px rgba(0,0,0,0.25);}
+    .card.card-played:hover{transform:none;}
+    .card.card-played .corner-tl .c-rank{font-size:13px;}
+    .card.card-played .corner-tl .c-suit{font-size:9px;}
+    .card.card-played .center-suit{font-size:20px;bottom:3px;right:4px;}
+
+    /* ===== 我的手牌区 ===== */
+    #myArea{
+      position:absolute;bottom:0;left:0;right:0;
+      z-index:20;
+      display:flex;flex-direction:column;align-items:center;
+      padding-bottom:max(8px, env(safe-area-inset-bottom, 8px));
+      pointer-events:none;
+    }
+    #myArea > *{pointer-events:auto;}
+
+    /* 手牌内容 */
+    #myHandWrap{
+      width:100%;
+      overflow-x:auto;overflow-y:visible;
+      padding:22px 12px 8px;
+      scrollbar-width:none;-ms-overflow-style:none;
+    }
+    #myHandWrap::-webkit-scrollbar{display:none;}
+    #myHand{
+      display:inline-flex;
+      align-items:flex-end;
+      min-height:88px;
+      white-space:nowrap;
+    }
+
+    /* 自己牌数徽章 */
+    #myBadge{
+      background:rgba(255,255,255,0.10);
+      border:1px solid rgba(255,255,255,0.10);
+      border-radius:12px;
+      padding:2px 12px;
+      font-size:11px;color:#e2e8f0;
+      backdrop-filter:blur(6px);
+      align-self:center;
+      margin-bottom:2px;
+      display:none;
+    }
+    #myBadge.visible{display:inline-block;}
+
+    /* ===== 操作按钮 ===== */
+    #actions{
+      display:flex;gap:10px;justify-content:center;
+      padding:4px 16px 2px;
+      flex-wrap:wrap;
+    }
+    .btn{
+      height:44px;padding:0 24px;border:none;border-radius:26px;
+      font-size:15px;font-weight:700;cursor:pointer;
+      transition:transform .12s,filter .18s,box-shadow .18s;
+      letter-spacing:1px;
+      box-shadow:0 4px 14px rgba(0,0,0,0.35);
+      position:relative;overflow:hidden;
+    }
+    /* 决策按钮略紧凑 */
+    #decisionBtns .btn{height:42px;padding:0 22px;font-size:14px;}
+    .btn::after{
+      content:'';position:absolute;
+      top:0;left:-120%;width:60%;height:100%;
+      background:linear-gradient(90deg,transparent,rgba(255,255,255,0.35),transparent);
+      transform:skewX(-25deg);
+      transition:left .6s;
+    }
+    .btn:hover::after{left:140%;}
+    .btn:active{transform:scale(0.96);}
+    .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;filter:none;}
+
+    /* 主按钮：鎏金渐变 */
+    .btn-primary{
+      background:linear-gradient(135deg,#f6d365 0%,#fda085 50%,#f6d365 100%);
+      background-size:200% 200%;
+      color:#2a1600;
+      animation:shimmer 3s ease infinite;
+    }
+    @keyframes shimmer{
+      0%{background-position:0% 50%;}
+      50%{background-position:100% 50%;}
+      100%{background-position:0% 50%;}
+    }
+    /* 次要按钮：深蓝灰 */
+    .btn-secondary{
+      background:rgba(30,55,95,0.88);
+      color:#fff;
+      border:1px solid rgba(255,255,255,0.12);
+    }
+    .btn-play{background:linear-gradient(135deg,#f6d365 0%,#fda085 50%,#f6d365 100%);background-size:200% 200%;color:#2a1600;animation:shimmer 3s ease infinite;}
+    .btn-pass{background:rgba(40,65,105,0.88);color:#fff;border:1px solid rgba(255,255,255,0.12);}
+    .btn-liberate{background:linear-gradient(135deg,#f6d365 0%,#fda085 50%,#f6d365 100%);background-size:200% 200%;color:#2a1600;animation:shimmer 3s ease infinite;}
+    .btn-bomb3{background:linear-gradient(135deg,#f6d365 0%,#fda085 50%,#f6d365 100%);background-size:200% 200%;color:#2a1600;animation:shimmer 3s ease infinite;}
+    .btn-no{background:rgba(40,65,105,0.88);color:#fff;border:1px solid rgba(255,255,255,0.12);}
+    .hidden{display:none!important;}
+
+    /* ===== 调试日志 ===== */
+    #logToggle{
+      position:fixed;right:0;top:50%;transform:translateY(-50%);
+      width:34px;height:34px;
+      background:rgba(8,28,60,0.72);
+      backdrop-filter:blur(8px);
+      border:1px solid rgba(255,255,255,0.10);
+      border-right:none;
+      border-radius:8px 0 0 8px;
+      display:flex;align-items:center;justify-content:center;
+      cursor:pointer;z-index:60;
+      box-shadow:0 4px 12px rgba(0,0,0,0.25);
+    }
+    #logToggle svg{width:18px;height:18px;stroke:#90cdf4;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+
+    #logPanel{
+      position:fixed;top:50px;right:0;bottom:80px;width:280px;
+      background:rgba(6,24,52,0.78);
+      backdrop-filter:blur(14px);
+      -webkit-backdrop-filter:blur(14px);
+      border:1px solid rgba(255,255,255,0.10);
+      border-right:none;
+      border-radius:14px 0 0 14px;
+      padding:12px;
+      z-index:55;
+      transform:translateX(100%);
+      transition:transform .25s ease;
+      display:none;
+      flex-direction:column;
+    }
+    #logPanel.open{display:flex;transform:translateX(0);}
+    #logPanel .log-header{
+      display:flex;align-items:center;justify-content:space-between;
+      font-size:13px;color:#90cdf4;margin-bottom:8px;
+    }
+    #logPanel .log-close{
+      width:24px;height:24px;display:flex;align-items:center;justify-content:center;
+      background:transparent;border:none;border-radius:50%;cursor:pointer;
+    }
+    #logPanel .log-close svg{width:16px;height:16px;stroke:#90cdf4;stroke-width:2;}
+    #logArea{
+      flex:1;overflow-y:auto;
+      background:rgba(0,0,0,0.25);border-radius:10px;
+      padding:8px;font-size:10px;
+      border:1px solid rgba(255,255,255,0.06);
+    }
+    .log-entry{padding:2px 0;border-bottom:1px solid rgba(255,255,255,0.04);line-height:1.4;word-break:break-all;color:#cbd5e1;}
+    .log-entry:last-child{color:#fff;}
+    #logArea::-webkit-scrollbar{width:3px;}
+    #logArea::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.15);border-radius:3px;}
+
+    /* ===== 结果弹窗 ===== */
+    #resultModal{
+      position:fixed;inset:0;background:rgba(0,0,0,0.78);
+      display:flex;justify-content:center;align-items:center;z-index:100;
+      backdrop-filter:blur(6px);
+    }
+    .modal-box{
+      background:linear-gradient(135deg,#1a3a6e,#0d1f3a);
+      border-radius:20px;padding:36px 32px;text-align:center;
+      border:1px solid rgba(255,255,255,0.12);
+      box-shadow:0 24px 70px rgba(0,0,0,0.65);
+      width:min(320px,80vw);
+    }
+    .modal-box h2{font-size:28px;color:#ffd700;margin-bottom:10px;letter-spacing:3px;}
+    .modal-box p{color:#a0aec0;margin-bottom:24px;font-size:13px;line-height:1.6;}
+    .btn-start{
+      background:linear-gradient(135deg,#ffd700,#f0a500);
+      color:#1a0a00;font-size:16px;font-weight:bold;
+      padding:12px 44px;border:none;border-radius:28px;cursor:pointer;
+      letter-spacing:3px;box-shadow:0 6px 24px rgba(255,215,0,0.35);
+      transition:all .2s;
+    }
+    .btn-start:active{transform:scale(0.96);}
+
+    /* ===== 开始界面 ===== */
+    #startScreen{
+      position:fixed;inset:0;
+      background:
+        radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,0.5) 100%),
+        radial-gradient(ellipse at 50% 40%, #1a5fa0 0%, #0a2d5e 50%, #040f1f 100%);
+      display:flex;flex-direction:column;justify-content:center;align-items:center;
+      z-index:200;
+    }
+    #startScreen h1{font-size:56px;color:#ffd700;letter-spacing:14px;text-shadow:0 0 40px rgba(255,215,0,0.45),0 4px 12px rgba(0,0,0,0.6);margin-bottom:8px;}
+    .start-sub{color:#90cdf4;font-size:13px;margin-bottom:36px;letter-spacing:3px;}
+    .start-logo-cards{display:flex;gap:10px;margin-bottom:40px;justify-content:center;}
+
+    /* ===== 动画关键帧 ===== */
+    @keyframes dealFromCenter{
+      0%{transform:translateY(-220px) translateX(var(--dx,0px)) scale(0.35) rotate(var(--rot,0deg));opacity:0;}
+      60%{opacity:1;}
+      100%{transform:translateY(0) translateX(0) scale(1) rotate(var(--settle-rot,0deg));opacity:1;}
+    }
+    .dealing{animation:dealFromCenter .5s cubic-bezier(.22,.68,0,1.2) both;}
+
+    @keyframes flyToCenter{
+      0%{transform:translate(0,0) scale(1);opacity:1;}
+      100%{transform:translate(var(--tx),var(--ty)) scale(0.75);opacity:0;}
+    }
+    .flying{position:fixed;pointer-events:none;z-index:80;animation:flyToCenter .35s cubic-bezier(.4,0,.6,1) forwards;}
+
+    @keyframes popIn{
+      0%{transform:scale(0.3) rotate(-8deg);opacity:0;}
+      70%{transform:scale(1.08) rotate(1deg);opacity:1;}
+      100%{transform:scale(1) rotate(0deg);opacity:1;}
+    }
+    .pop-in{animation:popIn .28s cubic-bezier(.22,.68,0,1.2) both;}
+
+    @keyframes slideFromTop{0%{transform:translateY(-60px) scale(0.7);opacity:0;}100%{transform:translateY(0) scale(1);opacity:1;}}
+    @keyframes slideFromLeft{0%{transform:translateX(-70px) scale(0.7);opacity:0;}100%{transform:translateX(0) scale(1);opacity:1;}}
+    @keyframes slideFromRight{0%{transform:translateX(70px) scale(0.7);opacity:0;}100%{transform:translateX(0) scale(1);opacity:1;}}
+    .slide-top{animation:slideFromTop .3s ease both;}
+    .slide-left{animation:slideFromLeft .3s ease both;}
+    .slide-right{animation:slideFromRight .3s ease both;}
+  </style>
+  <script type="module" crossorigin src="/assets/index-BSgq6P-X.js"></script>
+</head>
+<body>
+
+<!-- ===== 顶部导航 ===== -->
+<div id="topBar">
+  <button class="icon-btn" aria-label="返回" onclick="history.back()">
+    <svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+  </button>
+  <div class="right-icons">
+    <button class="icon-btn" aria-label="规则">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+    </button>
+    <button class="icon-btn" aria-label="设置">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+    <button class="icon-btn" aria-label="邀请好友">
+      <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    </button>
+  </div>
+</div>
+
+<!-- ===== 开始界面 ===== -->
+<div id="startScreen">
+  <h1>捉红三</h1>
+  <p class="start-sub">经典扑克牌游戏 · 单机对战</p>
+  <div class="start-logo-cards" id="startCards"></div>
+  <button class="btn-start" onclick="startGame()">开始游戏</button>
+</div>
+
+<!-- ===== 牌桌 ===== -->
+<div id="table">
+
+  <!-- 中央装饰 LOGO -->
+  <div id="logoMark">
+    <svg class="logo-suit" viewBox="0 0 100 100"><path d="M50 85 C50 85 15 55 15 32 C15 18 26 8 38 8 C45 8 50 14 50 20 C50 14 55 8 62 8 C74 8 85 18 85 32 C85 55 50 85 50 85 Z M35 70 L65 70 L65 92 L35 92 Z"/></svg>
+    <div class="logo-text">捉红三</div>
+  </div>
+
+  <!-- 顶部中央对手 -->
+  <div class="seat" id="seatTop">
+    <div class="player-box" id="box-top">
+      <div class="avatar-wrap ai" id="av-top">
+        <svg class="avatar-icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="7" r="4"/><path d="M8 15h8M10 18h4"/></svg>
+        <img class="avatar-img" src="" alt="">
+      </div>
+      <div class="pname" id="name-top">AI-北</div>
+      <div class="opp-cards" id="opp-top"></div>
+    </div>
+  </div>
+
+  <!-- 左上对手 -->
+  <div class="seat" id="seatLeft">
+    <div class="player-box" id="box-left">
+      <div class="avatar-wrap ai" id="av-left">
+        <svg class="avatar-icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="7" r="4"/><path d="M8 15h8M10 18h4"/></svg>
+        <img class="avatar-img" src="" alt="">
+      </div>
+      <div class="pname" id="name-left">AI-左</div>
+      <div class="opp-cards" id="opp-left"></div>
+    </div>
+  </div>
+
+  <!-- 右上对手 -->
+  <div class="seat" id="seatRight">
+    <div class="player-box" id="box-right">
+      <div class="avatar-wrap ai" id="av-right">
+        <svg class="avatar-icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="7" r="4"/><path d="M8 15h8M10 18h4"/></svg>
+        <img class="avatar-img" src="" alt="">
+      </div>
+      <div class="pname" id="name-right">AI-右</div>
+      <div class="opp-cards" id="opp-right"></div>
+    </div>
+  </div>
+
+  <!-- 中央出牌区（仅展示已出的牌） -->
+  <div id="centerArea">
+    <div id="playedLabel"></div>
+    <div class="played-row" id="playedCenter"></div>
+  </div>
+
+  <!-- 居中决策区：提示文字 + 决策按钮 -->
+  <div id="decisionArea">
+    <div id="actionText"></div>
+    <div id="decisionBtns">
+      <button id="btnLiberate"   class="btn btn-liberate hidden" onclick="chooseLiberate(true)">解放红5</button>
+      <button id="btnNoLiberate" class="btn btn-no hidden"       onclick="chooseLiberate(false)">不解放</button>
+      <button id="btnBomb3"      class="btn btn-bomb3 hidden"    onclick="chooseBomb3(true)">爆3</button>
+      <button id="btnNoBomb3"    class="btn btn-no hidden"       onclick="chooseBomb3(false)">不爆3</button>
+      <button id="btnFollow"     class="btn btn-liberate hidden" onclick="chooseFollow(true)">跟报</button>
+      <button id="btnNoFollow"   class="btn btn-no hidden"       onclick="chooseFollow(false)">不跟报</button>
+    </div>
+  </div>
+
+  <!-- 我的区域：出牌按钮 + 手牌 -->
+  <div id="myArea">
+    <div id="myBadge"><span id="myCardCount">0</span> 张</div>
+    <div id="actions">
+      <button id="btnPlay"       class="btn btn-play hidden"     onclick="playCards()">出牌</button>
+      <button id="btnPass"       class="btn btn-pass hidden"     onclick="passCards()">过牌</button>
+    </div>
+    <div id="myHandWrap"><div id="myHand"></div></div>
+  </div>
+</div>
+
+<!-- ===== 调试日志按钮 & 面板 ===== -->
+<div id="logToggle" aria-label="调试日志" onclick="toggleLog()">
+  <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+</div>
+<div id="logPanel">
+  <div class="log-header">
+    <span>调试日志</span>
+    <button class="log-close" onclick="toggleLog()">
+      <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div id="logArea"></div>
+</div>
+
+<!-- ===== 结果弹窗 ===== -->
+<div id="resultModal" class="hidden">
+  <div class="modal-box">
+    <h2 id="resultTitle"></h2>
+    <p id="resultDetail"></p>
+    <button class="btn-start" onclick="location.reload()">再来一局</button>
+  </div>
+</div>
+
+
+<script>
+// 调试日志切换
+window.toggleLog = function(){
+  const p = document.getElementById('logPanel');
+  if (!p) return;
+  p.classList.toggle('open');
+};
+
+// 开始界面装饰牌
+(function(){
+  const suits=[{s:'♥',r:'3',red:true},{s:'♦',r:'3',red:true},{s:'♠',r:'3',red:false},{s:'♣',r:'3',red:false},{s:'♥',r:'5',red:true}];
+  const el=document.getElementById('startCards');
+  if(!el)return;
+  suits.forEach(c=>{
+    const d=document.createElement('div');
+    d.style.cssText=`width:48px;height:68px;background:linear-gradient(145deg,#fff,#f0f0f0);border-radius:8px;border:2px solid #ddd;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;
+      color:${c.red?'#dc2626':'#1a1a2e'};font-weight:bold;box-shadow:0 4px 12px rgba(0,0,0,0.4);transform:rotate(${(Math.random()*10-5)}deg);`;
+    d.innerHTML=`<span style="font-size:22px;line-height:1">${c.s}</span><span style="font-size:14px;margin-top:2px">${c.r}</span>`;
+    el.appendChild(d);
+  });
+})();
+</script>
+</body>
+</html>

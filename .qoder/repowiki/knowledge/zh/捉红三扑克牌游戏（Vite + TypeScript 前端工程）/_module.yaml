@@ -1,0 +1,14 @@
+schema_version: 1
+module_path: ""
+title: 捉红三扑克牌游戏（Vite + TypeScript 前端工程）
+scope:
+    - index.html
+    - package.json
+    - tsconfig.json
+    - vite.config.ts
+    - .gitignore
+    - package-lock.json
+    - 捉红三 - 最终定稿开发需求文档（1-4人全功能通用）.md
+source_files: []
+depends_on: []
+related_to: []

@@ -1,0 +1,32 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: zh-CN
+branch: main
+nodes_managed: true
+exported_at: "2026-07-30T06:21:39Z"
+modules:
+    "":
+        dir_name: 捉红三扑克牌游戏（Vite + TypeScript 前端工程）
+        title: 捉红三扑克牌游戏（Vite + TypeScript 前端工程）
+        scope:
+            - index.html
+            - package.json
+            - tsconfig.json
+            - vite.config.ts
+            - .gitignore
+            - package-lock.json
+            - 捉红三 - 最终定稿开发需求文档（1-4人全功能通用）.md
+        source_files: []
+        children:
+            - tests
+        depends_on: []
+        related_to: []
+    tests:
+        dir_name: 捉红三游戏规则单元测试
+        title: 捉红三游戏规则单元测试
+        scope:
+            - tests/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
