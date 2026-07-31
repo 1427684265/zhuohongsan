@@ -13,6 +13,7 @@ import { determineFactions, inferFactionFromPlay } from './faction';
 import { canLiberate } from './rules-red5';
 import { canBomb3, canFollowBomb3, createBomb3Effect } from './rules-bomb';
 import { validatePlay, canPass, getMustIncludeCard } from './rules-play';
+import { findValidPlays } from '../../shared/card-type';
 import { judgeGameResult } from './rules-win';
 import { checkAntiTribute, getBiggestTributableCard } from './rules-tribute';
 import { removeCards } from '../../shared/types';
@@ -228,14 +229,28 @@ export class GameEngine {
         },
       });
 
-      if (action.type === ActionType.Pass && canPassNow) {
-        // 过牌
-        this.handlePass(currentSeat);
+      if (action.type === ActionType.Pass) {
+        if (canPassNow) {
+          // 过牌
+          this.handlePass(currentSeat);
+        } else if (this.seats[currentSeat].isAI) {
+          // AI 在自由出牌/首轮等不可过牌场景返回了过牌：改用服务端兜底合法出牌，避免同一座位无限重试。
+          await this.resolveInvalidAiAction(currentSeat, undefined, '当前不能过牌', mustInclude, canPassNow);
+        } else {
+          this.sendToClient(currentSeat, {
+            type: 'SERVER_PLAY_ERROR',
+            message: '当前不能过牌',
+          });
+          continue;
+        }
       } else if (action.type === ActionType.PlayCards) {
         // 出牌
         const result = validatePlay(this.state, currentSeat, action.cards);
         if (result.valid) {
           await this.handlePlay(currentSeat, action.cards, result.pattern);
+        } else if (this.seats[currentSeat].isAI) {
+          // AI 出现非法动作时不要卡在同一个座位。人类玩家仍然收到错误并重新选择。
+          await this.resolveInvalidAiAction(currentSeat, action.cards, result.reason ?? '非法出牌', mustInclude, canPassNow);
         } else {
           // 出牌无效，通知玩家重新选择
           this.sendToClient(currentSeat, {
@@ -245,11 +260,68 @@ export class GameEngine {
           });
           continue; // 重新请求
         }
+      } else if (this.seats[currentSeat].isAI) {
+        await this.resolveInvalidAiAction(currentSeat, undefined, '无效动作', mustInclude, canPassNow);
       } else {
         // 无效动作，重新请求
         continue;
       }
     }
+  }
+
+  /**
+   * AI 返回非法动作时的服务端兜底。
+   *
+   * 人类玩家可以看到错误并重新选择；AI 没有交互 UI，如果继续重新请求，
+   * 容易反复返回同一个非法动作，表现为某个 AI 座位计时器一直重置到 20 秒。
+   */
+  private async resolveInvalidAiAction(
+    seatIndex: number,
+    attemptedCards: Card[] | undefined,
+    reason: string,
+    mustInclude: Card | null,
+    canPassNow: boolean
+  ): Promise<void> {
+    console.warn(
+      `[GameEngine] AI 座位${seatIndex + 1}非法动作：${reason}`,
+      attemptedCards?.map(card => `${card.suit}-${card.rank}-${card.id}`) ?? []
+    );
+
+    // 跟牌阶段 AI 本来就允许过牌，非法动作直接按过牌处理，避免为了省炸弹等策略反复非法重试。
+    if (canPassNow) {
+      this.handlePass(seatIndex);
+      return;
+    }
+
+    // 自由出牌/首轮不能过牌时，从服务端规则重新挑一手真正能通过 validatePlay 的牌。
+    const fallback = this.findServerValidPlay(seatIndex, mustInclude);
+    if (fallback) {
+      await this.handlePlay(seatIndex, fallback.cards, fallback.pattern);
+      return;
+    }
+
+    // 理论上单张手牌总能出；如果规则组合仍然找不到合法牌，至少跳到下一家，避免死循环。
+    console.warn(`[GameEngine] AI 座位${seatIndex + 1}没有找到兜底合法出牌，强制跳过本轮`);
+    this.nextSeat();
+  }
+
+  /** 用完整服务端规则筛选 AI 兜底出牌，避免只按牌型枚举而漏掉红3/红5等附加规则。 */
+  private findServerValidPlay(seatIndex: number, mustInclude: Card | null): { cards: Card[]; pattern: PatternResult } | null {
+    const candidates = findValidPlays(
+      this.state.hands[seatIndex],
+      this.state.lastPlay?.pattern ?? null,
+      this.state.heart3IsWild
+    );
+
+    for (const cards of candidates) {
+      if (mustInclude && !cards.some(card => card.id === mustInclude.id)) continue;
+      const result = validatePlay(this.state, seatIndex, cards);
+      if (result.valid) {
+        return { cards, pattern: result.pattern };
+      }
+    }
+
+    return null;
   }
 
   /** 处理出牌 */

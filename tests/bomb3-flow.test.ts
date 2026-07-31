@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GameEngine } from '../src/server/game/game-engine';
-import { ActionType, Faction, Rank, Suit } from '../src/shared/types';
+import { ActionType, Faction, GamePhase, Rank, Suit } from '../src/shared/types';
 import type { Card, PlayerAction } from '../src/shared/types';
 
 const card = (suit: Suit, rank: Rank, id: number): Card => ({ suit, rank, id });
@@ -121,5 +121,69 @@ describe('爆3跟报流程', () => {
     ]);
     expect(ctx.broadcasts).not.toContainEqual(expect.objectContaining({ type: 'SERVER_FOLLOW_BOMB3_RESULT' }));
     expect(ctx.broadcasts).not.toContainEqual(expect.objectContaining({ type: 'SERVER_FACTION_REVEALED' }));
+  });
+});
+
+
+describe('AI非法动作兜底', () => {
+  it('AI跟牌阶段出非法牌时会自动过牌，避免计时器反复重置', async () => {
+    const lastK = card(Suit.Heart, Rank.King, 20);
+    const badFour = card(Suit.Spade, Rank.Four, 31);
+    const ctx = setup(
+      [
+        [card(Suit.Club, Rank.Six, 1)],
+        [card(Suit.Diamond, Rank.Seven, 2)],
+        [lastK],
+        [badFour, card(Suit.Club, Rank.Eight, 32)],
+      ],
+      [[], [], [], []],
+    );
+    Object.assign((ctx.engine as any).state, {
+      phase: GamePhase.Playing,
+      currentSeatIndex: 3,
+      hasPlayedBefore: true,
+      lastPlay: {
+        seatIndex: 2,
+        cards: [lastK],
+        pattern: { pattern: 'single', mainRank: Rank.King, isBomb: false, bombLevel: 0 },
+      },
+      passCount: 0,
+    });
+
+    await (ctx.engine as any).resolveInvalidAiAction(3, [badFour], '牌型无法压过上家', null, true);
+
+    expect(ctx.broadcasts).toContainEqual({ type: 'SERVER_PLAYER_PASSED', seatIndex: 3 });
+    expect((ctx.engine as any).state.currentSeatIndex).toBe(0);
+    expect((ctx.engine as any).state.passCount).toBe(1);
+  });
+
+  it('AI不可过牌时会用完整服务端规则挑选兜底合法出牌', async () => {
+    const black3 = card(Suit.Club, Rank.Three, 30);
+    const diamond3 = card(Suit.Diamond, Rank.Three, 31);
+    const ace = card(Suit.Spade, Rank.Ace, 32);
+    const ctx = setup(
+      [
+        [card(Suit.Club, Rank.Six, 1)],
+        [card(Suit.Diamond, Rank.Seven, 2)],
+        [card(Suit.Heart, Rank.Eight, 3)],
+        [black3, diamond3, ace],
+      ],
+      [[], [], [], []],
+    );
+    Object.assign((ctx.engine as any).state, {
+      phase: GamePhase.Playing,
+      currentSeatIndex: 3,
+      hasPlayedBefore: true,
+      lastPlay: null,
+      passCount: 0,
+    });
+
+    await (ctx.engine as any).resolveInvalidAiAction(3, undefined, '当前不能过牌', null, false);
+
+    const play = ctx.broadcasts.find(message => message.type === 'SERVER_PLAYER_PLAYED');
+    expect(play).toEqual(expect.objectContaining({ type: 'SERVER_PLAYER_PLAYED', seatIndex: 3 }));
+    expect(play.cards.some((played: Card) => played.id === diamond3.id)).toBe(true);
+    expect((ctx.engine as any).state.currentSeatIndex).toBe(0);
+    expect((ctx.engine as any).state.hands[3].some((remaining: Card) => remaining.id === diamond3.id)).toBe(false);
   });
 });
