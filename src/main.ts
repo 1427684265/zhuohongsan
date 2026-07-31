@@ -7,7 +7,7 @@ import { Room } from './server/room/room';
 import { ActionDispatcher } from './server/room/human-seat';
 import type { ActionRequest } from './server/room/seat';
 import type { Card, SeatInfo, PatternResult } from './shared/types';
-import { ActionType, Suit, Rank } from './shared/types';
+import { ActionType, Suit, Rank, Faction } from './shared/types';
 import { cardToString } from './shared/card';
 
 // ===== 游戏状态 =====
@@ -20,17 +20,48 @@ let mySeatIndex = 0;
 let seats: SeatInfo[] = [];
 let selectedCards: Card[] = [];
 let lastPlaysBySeat: Map<number, { cards: Card[]; pattern: PatternResult }> = new Map();
+let passedSeats: Set<number> = new Set();
+let factionHintsBySeat: Map<number, Faction> = new Map();
 let canPassNow = false;
 let logs: string[] = [];
 let isWaitingForAction = false;
 let currentTurnSeat = -1;
+let turnDeadlineAt: number | null = null;
+let turnTimerId: number | null = null;
+const renderedPlayZoneSignatures = new Map<TablePosition, string>();
 
 const TOTAL_PLAYERS = 4;
 
-// 座位映射：seatIndex -> 位置key
-// mySeatIndex=0 → 底部自己；1→左上；2→顶部中央；3→右上
-const POS_MAP: Record<number, string> = { 1: 'left', 2: 'top', 3: 'right' };
+type TablePosition = 'bottom' | 'left' | 'top' | 'right';
+
+// 座位号按逆时针递增：自己 → 右侧 → 顶部 → 左侧。
+// 无论本地玩家的绝对 seatIndex 是多少，都固定显示在底部。
+const RELATIVE_POSITIONS: TablePosition[] = ['bottom', 'right', 'top', 'left'];
 const ANIM_MAP: Record<string, string> = { top: 'slide-top', left: 'slide-left', right: 'slide-right' };
+function getTablePosition(seatIndex: number): TablePosition {
+  const offset = (seatIndex - mySeatIndex + TOTAL_PLAYERS) % TOTAL_PLAYERS;
+  return RELATIVE_POSITIONS[offset] ?? 'top';
+}
+
+function renderFaction(seat: SeatInfo, position: TablePosition): void {
+  const badge = document.getElementById(`faction-${position}`);
+  if (!badge) return;
+
+  const faction = seat.faction !== Faction.Unknown ? seat.faction : factionHintsBySeat.get(seat.seatIndex);
+  const presentation: Record<string, { text: string; className: string }> = {
+    [Faction.RedSolo]: { text: '独红', className: 'solo' },
+    [Faction.RedTeam]: { text: '红方', className: 'red' },
+    [Faction.BlackTeam]: { text: '黑方', className: 'black' },
+  };
+  const item = faction ? presentation[faction] : undefined;
+  if (!item) {
+    badge.textContent = '';
+    badge.className = 'faction-badge hidden';
+    return;
+  }
+  badge.textContent = item.text;
+  badge.className = `faction-badge ${item.className}`;
+}
 
 // ===== 工具函数 =====
 function suitSym(s: string) {
@@ -44,16 +75,18 @@ function cardCls(c: Card): string {
   return (c.suit === Suit.Heart || c.suit === Suit.Diamond) ? 'red' : 'black';
 }
 
-// 手牌排序：按点数升序，红桃3/方块3放最右
+// 手牌排序：从左到右按牌力由大到小，规则牌不改变视觉排序。
 function sortHand(hand: Card[]): Card[] {
   return [...hand].sort((a, b) => {
-    const aIsRed3 = a.rank === Rank.Three && (a.suit === Suit.Heart || a.suit === Suit.Diamond);
-    const bIsRed3 = b.rank === Rank.Three && (b.suit === Suit.Heart || b.suit === Suit.Diamond);
-    if (aIsRed3 && !bIsRed3) return 1;
-    if (!aIsRed3 && bIsRed3) return -1;
-    if (a.rank !== b.rank) return a.rank - b.rank;
-    const suitOrder: Record<string, number> = { club: 0, diamond: 1, spade: 2, heart: 3, joker: 4 };
-    return (suitOrder[a.suit] ?? 0) - (suitOrder[b.suit] ?? 0);
+    if (a.rank !== b.rank) return b.rank - a.rank;
+    const suitOrder: Record<string, number> = {
+      club: 0,
+      spade: 1,
+      diamond: 2,
+      heart: 3,
+      joker: 4,
+    };
+    return (suitOrder[b.suit] ?? 0) - (suitOrder[a.suit] ?? 0);
   });
 }
 function cardHTML(c: Card, extraClass = ''): string {
@@ -86,7 +119,7 @@ function renderMyHand(dealing = false) {
   if (countEl) countEl.textContent = String(myHand.length);
   if (badge) badge.classList.add('visible');
 
-  const cardW = 54;
+  const cardW = window.innerHeight < 510 ? 58 : 70;
   const containerW = el.parentElement?.clientWidth || window.innerWidth - 24;
   const n = myHand.length;
   // 默认错落堆叠 -24px
@@ -128,7 +161,7 @@ function renderMyHand(dealing = false) {
 
 // ===== 出牌动画 =====
 function animatePlayCards(cardIds: number[], onDone: () => void) {
-  const centerEl = document.getElementById('centerArea');
+  const centerEl = document.getElementById('played-bottom') ?? document.getElementById('centerArea');
   if (!centerEl) { onDone(); return; }
 
   const centerRect = centerEl.getBoundingClientRect();
@@ -165,50 +198,89 @@ function animateAIPlay(pos: string, onDone: () => void) {
   setTimeout(onDone, 200);
 }
 
-// ===== 渲染中央出牌区 =====
+// ===== 渲染四方出牌区 =====
 function renderCenter() {
-  const el = document.getElementById('playedCenter');
-  const labelEl = document.getElementById('playedLabel');
-  if (!el) return;
-  el.innerHTML = '';
-  if (labelEl) labelEl.textContent = '';
+  renderCenterIncremental();
+  return;
+  /* Legacy full-table renderer retained below for reference only.
+  (['bottom', 'left', 'top', 'right'] as TablePosition[]).forEach(pos => {
+    const zone = document.getElementById(`played-${pos}`);
+    if (zone) zone.innerHTML = '';
+  });
 
-  if (lastPlaysBySeat.size === 0) return;
-
-  let latestSeat = -1;
-  for (const [seat] of lastPlaysBySeat) latestSeat = seat;
-  if (latestSeat < 0) return;
-
-  const info = lastPlaysBySeat.get(latestSeat);
-  if (!info || info.cards.length === 0) return;
-
-  if (labelEl) {
-    const seatName = latestSeat === mySeatIndex
-      ? '你出的牌'
-      : (seats.find(s => s.seatIndex === latestSeat)?.name ?? `座位${latestSeat+1}`) + ' 出的牌';
-    labelEl.textContent = seatName;
+  for (const [seatIndex, info] of lastPlaysBySeat) {
+    const pos = getTablePosition(seatIndex);
+    const zone = document.getElementById(`played-${pos}`);
+    if (!zone) continue;
+    const animCls = pos === 'bottom' ? 'pop-in' : (ANIM_MAP[pos] ?? 'pop-in');
+    zone.innerHTML = `<div class="played-row">${info.cards.map((c, i) => {
+      const r = rankTxt(c.rank);
+      const s = suitSym(c.suit);
+      return `<div class="card card-played ${cardCls(c)} ${animCls}" style="animation-delay:${i * 40}ms">
+        <div class="corner-tl"><div class="c-rank">${r}</div><div class="c-suit">${s}</div></div>
+        <div class="center-suit">${s}</div>
+      </div>`;
+    }).join('')}</div>`;
   }
 
-  const pos = latestSeat === mySeatIndex ? 'bottom' : POS_MAP[latestSeat] ?? 'top';
-  const animCls = pos === 'bottom' ? 'pop-in' : (ANIM_MAP[pos] ?? 'pop-in');
+  for (const seatIndex of passedSeats) {
+    if (lastPlaysBySeat.has(seatIndex)) continue;
+    const zone = document.getElementById(`played-${getTablePosition(seatIndex)}`);
+    if (zone) zone.innerHTML = '<div class="pass-bubble">不出</div>';
+  }
+  */
+}
 
-  el.innerHTML = info.cards.map((c, i) => {
-    const r = rankTxt(c.rank);
-    const s = suitSym(c.suit);
-    return `<div class="card card-played ${cardCls(c)} ${animCls}"
-          style="animation-delay:${i * 40}ms">
-      <div class="corner-tl"><div class="c-rank">${r}</div><div class="c-suit">${s}</div></div>
-      <div class="center-suit">${s}</div>
-    </div>`;
-  }).join('');
+function renderCenterIncremental(): void {
+  (['bottom', 'left', 'top', 'right'] as TablePosition[]).forEach(pos => {
+    const zone = document.getElementById(`played-${pos}`);
+    if (!zone) return;
+
+    const play = [...lastPlaysBySeat.entries()].find(([seatIndex]) => getTablePosition(seatIndex) === pos);
+    const passSeat = [...passedSeats].find(seatIndex => getTablePosition(seatIndex) === pos);
+    let signature = 'empty';
+    let html = '';
+
+    if (play) {
+      const [seatIndex, info] = play;
+      signature = `cards:${seatIndex}:${info.cards.map(card => card.id).join(',')}`;
+      html = `<div class="played-row">${info.cards.map(c => cardHTML(c, 'card-played')).join('')}</div>`;
+    } else if (passSeat !== undefined) {
+      signature = `pass:${passSeat}`;
+      html = '<div class="pass-bubble">不出</div>';
+    }
+
+    if (renderedPlayZoneSignatures.get(pos) !== signature) {
+      zone.innerHTML = html;
+      renderedPlayZoneSignatures.set(pos, signature);
+    }
+  });
+}
+
+function updateTurnTimer(): void {
+  const seconds = turnDeadlineAt === null ? null : Math.max(0, Math.ceil((turnDeadlineAt - Date.now()) / 1000));
+  (['bottom', 'left', 'top', 'right'] as TablePosition[]).forEach(pos => {
+    const timer = document.getElementById(`timer-${pos}`);
+    const active = seconds !== null && currentTurnSeat >= 0 && getTablePosition(currentTurnSeat) === pos;
+    if (!timer) return;
+    timer.className = `turn-timer${active ? ' visible' : ''}${active && seconds !== null && seconds <= 10 ? ' urgent' : ''}`;
+    timer.textContent = active && seconds !== null ? String(seconds) : '';
+  });
+}
+
+function setTurnDeadline(deadlineAt?: number): void {
+  turnDeadlineAt = deadlineAt ?? null;
+  if (turnTimerId !== null) window.clearInterval(turnTimerId);
+  turnTimerId = turnDeadlineAt === null ? null : window.setInterval(updateTurnTimer, 250);
+  updateTurnTimer();
 }
 
 // ===== 渲染对手信息 =====
 function renderOpponents() {
   for (const seat of seats) {
     if (seat.seatIndex === mySeatIndex) continue;
-    const pos = POS_MAP[seat.seatIndex];
-    if (!pos) continue;
+    const pos = getTablePosition(seat.seatIndex);
+    if (pos === 'bottom') continue;
 
     const box = document.getElementById(`box-${pos}`);
     const nameEl = document.getElementById(`name-${pos}`);
@@ -221,6 +293,7 @@ function renderOpponents() {
     box.className = `player-box${seat.isEliminated ? ' eliminated' : ''}${isActive ? ' active' : ''}`;
 
     if (nameEl) nameEl.textContent = seat.name;
+    renderFaction(seat, pos);
 
     if (avatarWrap) {
       avatarWrap.className = `avatar-wrap${seat.isAI ? ' ai' : ' human'}`;
@@ -243,9 +316,17 @@ function renderOpponents() {
 function renderMyInfo() {
   const badge = document.getElementById('myBadge');
   const countEl = document.getElementById('myCardCount');
+  const profile = document.getElementById('myProfile');
+  const nameEl = document.getElementById('name-bottom');
+  const mySeat = seats.find(seat => seat.seatIndex === mySeatIndex);
   if (badge && countEl) {
     countEl.textContent = String(myHand.length);
     badge.classList.add('visible');
+  }
+  if (nameEl && mySeat) nameEl.textContent = mySeat.name;
+  if (mySeat) renderFaction(mySeat, 'bottom');
+  if (profile) {
+    profile.classList.toggle('active', currentTurnSeat === mySeatIndex && !mySeat?.isEliminated);
   }
 }
 
@@ -286,6 +367,7 @@ function renderAll() {
   renderMyInfo();
   renderCenter();
   renderButtons();
+  updateTurnTimer();
 }
 
 // ===== 消息处理 =====
@@ -296,6 +378,11 @@ function onServerMessage(msg: any) {
       mySeatIndex = msg.seatIndex;
       myHand = [...msg.hand];
       seats = msg.seats.map((s: any) => ({ ...s }));
+      lastPlaysBySeat.clear();
+      passedSeats.clear();
+      factionHintsBySeat.clear();
+      renderedPlayZoneSignatures.clear();
+      setTurnDeadline();
       addLog(`游戏开始！你是 座位${mySeatIndex + 1}`);
       addLog(`手牌 ${myHand.length}张：${myHand.map(cardToString).join(' ')}`);
       renderOpponents();
@@ -322,9 +409,13 @@ function onServerMessage(msg: any) {
 
     case 'SERVER_YOUR_TURN':
       canPassNow = msg.canPass;
-      if (!msg.lastPlay) lastPlaysBySeat.clear();
+      if (!msg.lastPlay) {
+        lastPlaysBySeat.clear();
+        passedSeats.clear();
+      }
       isWaitingForAction = true;
       currentTurnSeat = mySeatIndex;
+      setTurnDeadline(msg.deadlineAt);
       if (msg.mustInclude) {
         addLog(`你出牌（必须含 ${cardToString(msg.mustInclude)}）`);
       } else if (msg.canPass) {
@@ -335,6 +426,20 @@ function onServerMessage(msg: any) {
       if (msg.lastPlay) {
         lastPlaysBySeat.set(msg.lastPlay.seatIndex, { cards: msg.lastPlay.cards, pattern: msg.lastPlay.pattern });
       }
+      renderAll();
+      break;
+
+    case 'SERVER_TURN_CHANGED':
+      currentTurnSeat = msg.seatIndex;
+      setTurnDeadline(msg.deadlineAt);
+      renderAll();
+      break;
+
+    case 'SERVER_TRICK_RESET':
+      lastPlaysBySeat.clear();
+      passedSeats.clear();
+      currentTurnSeat = msg.leaderSeatIndex;
+      setTurnDeadline();
       renderAll();
       break;
 
@@ -350,7 +455,9 @@ function onServerMessage(msg: any) {
       const si = seats.findIndex(s => s.seatIndex === msg.seatIndex);
       if (si >= 0) seats[si].handCount = msg.handCount;
       lastPlaysBySeat.set(msg.seatIndex, { cards: msg.cards, pattern: msg.pattern });
-      currentTurnSeat = msg.seatIndex;
+      passedSeats.delete(msg.seatIndex);
+      currentTurnSeat = -1;
+      setTurnDeadline();
       renderAll();
       break;
     }
@@ -358,6 +465,12 @@ function onServerMessage(msg: any) {
     case 'SERVER_PLAYER_PASSED': {
       const pn = msg.seatIndex === mySeatIndex ? '你' : `座位${msg.seatIndex + 1}`;
       addLog(`${pn} 过牌`);
+      // 同一座位的最新动作是“不出”时，应覆盖此前留在桌面的牌。
+      lastPlaysBySeat.delete(msg.seatIndex);
+      passedSeats.add(msg.seatIndex);
+      currentTurnSeat = -1;
+      setTurnDeadline();
+      renderAll();
       break;
     }
 
@@ -368,6 +481,8 @@ function onServerMessage(msg: any) {
     case 'SERVER_BOMB3_TRIGGERED':
       addLog(`爆3！座位${msg.seatIndex + 1} 红桃3 → 万能牌！`);
       setText('爆3！红桃3变万能！');
+      factionHintsBySeat.set(msg.seatIndex, Faction.RedTeam);
+      renderAll();
       break;
 
     case 'SERVER_BOMB3_DECISION':
@@ -398,10 +513,13 @@ function onServerMessage(msg: any) {
 
     case 'SERVER_IDENTITY_HINT':
       addLog(`座位${msg.hint.seatIndex + 1} ${msg.hint.reason}`);
+      factionHintsBySeat.set(msg.hint.seatIndex, msg.hint.inferredFaction);
+      renderAll();
       break;
 
     case 'SERVER_FACTION_REVEALED':
       seats = msg.seats.map((s: any) => ({ ...s }));
+      factionHintsBySeat.clear();
       renderAll();
       break;
 
@@ -417,6 +535,7 @@ function onServerMessage(msg: any) {
     case 'SERVER_ROUND_END': {
       seats = msg.seats.map((s: any) => ({ ...s }));
       isWaitingForAction = false; currentTurnSeat = -1;
+      setTurnDeadline();
       const w = msg.result.winner;
       const txt = w === 'draw' ? '平局' : w === 'redSolo' ? '独红胜利' : w === 'redTeam' ? '红方胜利' : '黑方胜利';
       addLog(`=== ${txt} ===`);

@@ -18,6 +18,7 @@ import { checkAntiTribute, getBiggestTributableCard } from './rules-tribute';
 import { removeCards } from '../../shared/types';
 
 export class GameEngine {
+  private static readonly TURN_DURATION_MS = 20_000;
   private state: GameState;
   private seats: ISeat[];
   private transport: ITransport;
@@ -193,12 +194,21 @@ export class GameEngine {
       // 请求玩家出牌
       const mustInclude = getMustIncludeCard(this.state, currentSeat);
       const canPassNow = canPass(this.state, currentSeat);
+      const deadlineAt = Date.now() + GameEngine.TURN_DURATION_MS;
+
+      // 所有客户端都需要同步当前行动者，不能只让本地操作方收到状态。
+      this.broadcast({
+        type: 'SERVER_TURN_CHANGED',
+        seatIndex: currentSeat,
+        deadlineAt,
+      });
 
       this.sendToClient(currentSeat, {
         type: 'SERVER_YOUR_TURN',
         mustInclude: mustInclude ?? undefined,
         canPass: canPassNow,
         lastPlay: this.state.lastPlay,
+        deadlineAt,
       });
 
       const action = await this.seats[currentSeat].requestAction({
@@ -320,6 +330,10 @@ export class GameEngine {
       this.state.lastPlay = null;
       this.state.passCount = 0;
       this.state.currentSeatIndex = lastPlayerSeat;
+      this.broadcast({
+        type: 'SERVER_TRICK_RESET',
+        leaderSeatIndex: lastPlayerSeat,
+      });
     } else {
       this.nextSeat();
     }

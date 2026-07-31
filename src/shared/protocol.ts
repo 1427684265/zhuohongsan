@@ -118,6 +118,22 @@ export interface ServerYourTurn {
     cards: Card[];
     pattern: PatternResult;
   } | null;
+  /** 由引擎生成的本回合截止时间（毫秒时间戳），客户端只负责展示 */
+  deadlineAt?: number;
+}
+
+/** 广播当前行动玩家，供所有客户端同步头像高亮与桌面状态 */
+export interface ServerTurnChanged {
+  type: 'SERVER_TURN_CHANGED';
+  seatIndex: number;
+  /** 当前行动回合的截止时间（毫秒时间戳） */
+  deadlineAt?: number;
+}
+
+/** 一轮跟牌结束，上一手保留牌与“不出”提示应同时清空 */
+export interface ServerTrickReset {
+  type: 'SERVER_TRICK_RESET';
+  leaderSeatIndex: number;
 }
 
 export interface ServerPlayerPlayed {
@@ -236,6 +252,8 @@ export type ServerMessage =
   | ServerLiberationPrompt
   | ServerLiberated
   | ServerYourTurn
+  | ServerTurnChanged
+  | ServerTrickReset
   | ServerPlayerPlayed
   | ServerPlayerPassed
   | ServerPlayError

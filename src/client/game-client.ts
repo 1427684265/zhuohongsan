@@ -3,11 +3,11 @@
  * 接收服务端消息，更新 UI，发送玩家操作
  */
 
-import type { ServerMessage } from '../../shared/protocol';
-import type { Card, SeatInfo, GameState, PatternResult } from '../../shared/types';
-import { GamePhase, CardPattern } from '../../shared/types';
+import type { ServerMessage } from '../shared/protocol';
+import type { Card, SeatInfo, GameState, PatternResult } from '../shared/types';
+import { GamePhase, CardPattern } from '../shared/types';
 import type { ITransport } from '../server/transport/transport';
-import { cardToString } from '../../shared/card';
+import { cardToString } from '../shared/card';
 
 export class GameClient {
   private transport: ITransport;
