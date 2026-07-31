@@ -481,8 +481,11 @@ function onServerMessage(msg: any) {
     case 'SERVER_BOMB3_TRIGGERED':
       addLog(`爆3！座位${msg.seatIndex + 1} 红桃3 → 万能牌！`);
       setText('爆3！红桃3变万能！');
-      factionHintsBySeat.set(msg.seatIndex, Faction.RedTeam);
       renderAll();
+      break;
+
+    case 'SERVER_FOLLOW_BOMB3_WAITING':
+      setText('等待另一张红3选择是否跟报…');
       break;
 
     case 'SERVER_BOMB3_DECISION':
@@ -509,6 +512,10 @@ function onServerMessage(msg: any) {
       addLog(msg.followed
         ? `座位${msg.seatIndex + 1} 跟报！红方身份公开`
         : `座位${msg.seatIndex + 1} 不跟报`);
+      break;
+
+    case 'SERVER_FOLLOW_BOMB3_SETTLED':
+      setText('');
       break;
 
     case 'SERVER_IDENTITY_HINT':

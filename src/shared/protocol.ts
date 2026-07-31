@@ -171,6 +171,16 @@ export interface ServerFollowBomb3Decision {
   needDecision: boolean;
 }
 
+/** 爆3后统一进入跟报等待态，不公开另一张红3由谁持有。 */
+export interface ServerFollowBomb3Waiting {
+  type: 'SERVER_FOLLOW_BOMB3_WAITING';
+}
+
+/** 跟报检查结束；不携带是否存在跟报者，避免泄露独红身份。 */
+export interface ServerFollowBomb3Settled {
+  type: 'SERVER_FOLLOW_BOMB3_SETTLED';
+}
+
 export interface ServerFollowBomb3Result {
   type: 'SERVER_FOLLOW_BOMB3_RESULT';
   seatIndex: number;
@@ -259,8 +269,10 @@ export type ServerMessage =
   | ServerPlayError
   | ServerBomb3Triggered
   | ServerBomb3Decision
+  | ServerFollowBomb3Waiting
   | ServerFollowBomb3Decision
   | ServerFollowBomb3Result
+  | ServerFollowBomb3Settled
   | ServerFactionRevealed
   | ServerIdentityHint
   | ServerPlayerFinished

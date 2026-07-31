@@ -360,6 +360,9 @@ export class GameEngine {
         seatIndex,
       });
 
+      // 所有人只知道正在等待另一张红3表态，不知道持有者是谁。
+      this.broadcast({ type: 'SERVER_FOLLOW_BOMB3_WAITING' });
+
       // 询问方块3持有者是否跟报
       const diamond3Seat = this.state.hands.findIndex(hand =>
         hand.some(c => c.suit === Suit.Diamond && c.rank === Rank.Three)
@@ -367,8 +370,17 @@ export class GameEngine {
 
       if (diamond3Seat >= 0 && diamond3Seat !== seatIndex) {
         await this.handleFollowBomb3Decision(diamond3Seat, seatIndex);
+      } else if (diamond3Seat === seatIndex) {
+        // 独红时仍模拟另一张红3的思考时间，避免立即暴露身份。
+        await this.simulateHiddenFollowCheck();
       }
+
+      this.broadcast({ type: 'SERVER_FOLLOW_BOMB3_SETTLED' });
     }
+  }
+
+  private async simulateHiddenFollowCheck(): Promise<void> {
+    await new Promise<void>(resolve => setTimeout(resolve, 900));
   }
 
   /** 处理跟报决策 */
@@ -377,6 +389,11 @@ export class GameEngine {
       type: 'SERVER_FOLLOW_BOMB3_DECISION',
       needDecision: true,
     });
+
+    // AI 也保留可感知的思考时间，行为时长不能泄露其是否持有红3。
+    if (this.seats[seatIndex].isAI) {
+      await this.simulateHiddenFollowCheck();
+    }
 
     const action = await this.seats[seatIndex].requestAction({
       type: ActionType.FollowBomb3,
@@ -391,13 +408,12 @@ export class GameEngine {
       this.revealedFactions.add(seatIndex); // 跟报者也是红方
     }
 
-    this.broadcast({
-      type: 'SERVER_FOLLOW_BOMB3_RESULT',
-      seatIndex,
-      followed,
-    });
-
     if (followed) {
+      this.broadcast({
+        type: 'SERVER_FOLLOW_BOMB3_RESULT',
+        seatIndex,
+        followed: true,
+      });
       // 跟报后，确定所有4人的身份：爆3者和跟报者是红方，其余两人是黑方
       for (let i = 0; i < this.state.playerCount; i++) {
         this.revealedFactions.add(i);
