@@ -111,6 +111,37 @@ describe('detectPattern', () => {
     const result = detectPattern(cards, false);
     expect(result.pattern).toBe(CardPattern.Invalid);
   });
+
+  it('爆3后红桃3可以跟其它3组成三张3', () => {
+    const cards = [
+      makeCard(Suit.Club, Rank.Three, 1),
+      makeCard(Suit.Diamond, Rank.Three, 2),
+      makeCard(Suit.Heart, Rank.Three, 3), // 爆3后的万能红桃3，此处按3使用
+    ];
+    const result = detectPattern(cards, true);
+    expect(result.pattern).toBe(CardPattern.Triple);
+    expect(result.mainRank).toBe(Rank.Three);
+    expect(result.isBomb).toBe(true);
+  });
+
+  it('爆3后红桃3也可以补成其它同点数牌型', () => {
+    const cards = [
+      makeCard(Suit.Heart, Rank.Three, 3),
+      makeCard(Suit.Heart, Rank.Four, 4),
+      makeCard(Suit.Spade, Rank.Four, 5),
+    ];
+    const result = detectPattern(cards, true);
+    expect(result.pattern).toBe(CardPattern.Triple);
+    expect(result.mainRank).toBe(Rank.Four);
+  });
+
+  it('爆3后单出红桃3仍按3计点，单张4可以压过', () => {
+    const wildHeart3 = detectPattern([makeCard(Suit.Heart, Rank.Three, 3)], true);
+    const realFour = detectPattern([makeCard(Suit.Spade, Rank.Four, 4)], true);
+    expect(wildHeart3.pattern).toBe(CardPattern.Single);
+    expect(wildHeart3.mainRank).toBe(Rank.Three);
+    expect(canBeat(realFour, wildHeart3)).toBe(true);
+  });
 });
 
 describe('canBeat', () => {

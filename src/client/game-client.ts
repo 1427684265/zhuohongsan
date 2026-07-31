@@ -42,6 +42,11 @@ export class GameClient {
       case 'SERVER_LIBERATED':
         this.onLiberated(message);
         break;
+      case 'SERVER_LIBERATION_DECLINED':
+        this.addLog(message.seatIndex === this.mySeatIndex
+          ? '你选择不解放红5，红桃5保留，首轮必须带红桃5'
+          : `座位${message.seatIndex + 1} 选择不解放红5，红桃5保留`);
+        break;
       case 'SERVER_YOUR_TURN':
         this.onYourTurn(message);
         break;
@@ -59,6 +64,19 @@ export class GameClient {
         break;
       case 'SERVER_BOMB3_DECISION':
         this.onBomb3Decision(message);
+        break;
+      case 'SERVER_FOLLOW_BOMB3_WAITING':
+        this.addLog('等待其他红3玩家选择是否跟报…');
+        break;
+      case 'SERVER_FOLLOW_BOMB3_DECISION':
+        if (message.needDecision) this.addLog('红桃3已爆3，你是否跟报？');
+        break;
+      case 'SERVER_FOLLOW_BOMB3_RESULT':
+        this.addLog(message.followed
+          ? `跟报结果：座位${message.seatIndex + 1} 跟报！红方身份公开`
+          : `跟报结果：座位${message.seatIndex + 1} 不跟报`);
+        break;
+      case 'SERVER_FOLLOW_BOMB3_SETTLED':
         break;
       case 'SERVER_PLAYER_FINISHED':
         this.onPlayerFinished(message);
@@ -126,7 +144,10 @@ export class GameClient {
   }
 
   private onPlayError(msg: Extract<ServerMessage, { type: 'SERVER_PLAY_ERROR' }>): void {
-    this.addLog(`出牌错误：${msg.message}`);
+    const played = msg.cards && msg.cards.length > 0
+      ? `你出的牌：${msg.cards.map(cardToString).join(' ')}；`
+      : '';
+    this.addLog(`出牌错误：${played}${msg.message}`);
   }
 
   private onBomb3Triggered(msg: Extract<ServerMessage, { type: 'SERVER_BOMB3_TRIGGERED' }>): void {

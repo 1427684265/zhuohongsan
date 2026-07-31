@@ -75,6 +75,32 @@ describe('爆3跟报流程', () => {
     ]));
   });
 
+  it('另一位红3持有者不跟报时也会广播明确结果', async () => {
+    vi.useFakeTimers();
+    const heart3 = card(Suit.Heart, Rank.Three, 1);
+    const diamond3 = card(Suit.Diamond, Rank.Three, 2);
+    const ctx = setup(
+      [[heart3], [diamond3], [], []],
+      [
+        [{ type: ActionType.Bomb3Decision, bomb3: true }],
+        [{ type: ActionType.FollowBomb3, follow: false }],
+        [],
+        [],
+      ],
+    );
+
+    const running = (ctx.engine as any).handleBomb3Decision(0);
+    await vi.runAllTimersAsync();
+    await running;
+
+    expect(ctx.broadcasts).toContainEqual(expect.objectContaining({
+      type: 'SERVER_FOLLOW_BOMB3_RESULT',
+      seatIndex: 1,
+      followed: false,
+    }));
+    expect(ctx.broadcasts).not.toContainEqual(expect.objectContaining({ type: 'SERVER_FACTION_REVEALED' }));
+  });
+
   it('独红爆3会模拟等待，但不广播无人跟报或独红身份', async () => {
     vi.useFakeTimers();
     const heart3 = card(Suit.Heart, Rank.Three, 1);

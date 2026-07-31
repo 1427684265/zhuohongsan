@@ -126,8 +126,14 @@ export class GameEngine {
           removedCards,
           seats: this.getPublicSeats(),
         });
+      } else {
+        // 不解放：红桃5保留，首轮出牌必须携带红桃5（由 rules-red5 校验）。
+        // 同步给所有客户端写入日志，避免只看到后续“出了♥5”但不知道前面选择了不解放。
+        this.broadcast({
+          type: 'SERVER_LIBERATION_DECLINED',
+          seatIndex: heart5Seat,
+        });
       }
-      // 不解放：红桃5保留，首轮出牌必须携带红桃5（由 rules-red5 校验）
     }
 
     // 【必须步骤】解放阶段结束后，若红桃3持有者存在，立即强制询问爆3决策
@@ -235,6 +241,7 @@ export class GameEngine {
           this.sendToClient(currentSeat, {
             type: 'SERVER_PLAY_ERROR',
             message: result.reason ?? '非法出牌',
+            cards: action.cards,
           });
           continue; // 重新请求
         }
@@ -401,19 +408,19 @@ export class GameEngine {
     });
 
     const followed = action.type === ActionType.FollowBomb3 && action.follow;
+
+    // 无论跟报还是不跟报，都广播明确结果，便于前端日志记录这次选择。
+    this.broadcast({
+      type: 'SERVER_FOLLOW_BOMB3_RESULT',
+      seatIndex,
+      followed,
+    });
+
     if (followed) {
       this.state.followBomb3Seat = seatIndex;
       // 跟报后，爆3者和跟报者都是红方
       this.revealedFactions.add(bomb3TriggerSeat); // 爆3者是红方
       this.revealedFactions.add(seatIndex); // 跟报者也是红方
-    }
-
-    if (followed) {
-      this.broadcast({
-        type: 'SERVER_FOLLOW_BOMB3_RESULT',
-        seatIndex,
-        followed: true,
-      });
       // 跟报后，确定所有4人的身份：爆3者和跟报者是红方，其余两人是黑方
       for (let i = 0; i < this.state.playerCount; i++) {
         this.revealedFactions.add(i);

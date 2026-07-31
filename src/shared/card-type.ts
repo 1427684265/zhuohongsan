@@ -15,11 +15,11 @@ export function detectPattern(cards: Card[], heart3IsWild: boolean = false): Pat
     return invalid();
   }
 
-  // 单张
+  // 单张：爆3后的红桃3单出仍按3计点；只有配其它牌时才充当万能牌。
   if (cards.length === 1) {
     return {
       pattern: CardPattern.Single,
-      mainRank: getEffectiveRank(cards[0], heart3IsWild),
+      mainRank: cards[0].rank,
       isBomb: false,
       bombLevel: 0,
     };
@@ -35,12 +35,34 @@ export function detectPattern(cards: Card[], heart3IsWild: boolean = false): Pat
     };
   }
 
-  // 获取所有牌的有效点数
-  const effectiveRanks = cards.map(c => getEffectiveRank(c, heart3IsWild));
+  // 5张4超级炸弹（万能红桃3 + 4张4）优先识别。
+  if (cards.length === 5 && heart3IsWild) {
+    const isSuperBomb = isSuperBombCards(cards, heart3IsWild);
+    if (isSuperBomb) {
+      return {
+        pattern: CardPattern.SuperBomb,
+        mainRank: Rank.Four,
+        isBomb: true,
+        bombLevel: 3,
+      };
+    }
+  }
 
-  // 检查所有牌是否相同点数
-  const firstRank = effectiveRanks[0];
-  const allSameRank = effectiveRanks.every(r => r === firstRank);
+  // 爆3后，红桃3是“万能牌”：
+  // - 跟普通3一起出时，应当能当作3（例如 ♥3+♦3+♣3 = 三张3/小炸弹）
+  // - 跟4或其它同点数牌一起出时，也可补成该点数
+  // - 单独出红桃3时沿用原先语义，按4计算牌力
+  const wildCards = heart3IsWild
+    ? cards.filter(c => c.suit === Suit.Heart && c.rank === Rank.Three)
+    : [];
+  const fixedRanks = cards
+    .filter(c => !wildCards.some(w => w.id === c.id))
+    .map(c => c.rank);
+
+  const firstRank = wildCards.length > 0
+    ? (fixedRanks[0] ?? cards[0].rank)
+    : cards[0].rank;
+  const allSameRank = fixedRanks.every(r => r === firstRank);
 
   if (!allSameRank) {
     return invalid();
@@ -74,19 +96,6 @@ export function detectPattern(cards: Card[], heart3IsWild: boolean = false): Pat
       isBomb: true,
       bombLevel: 2,
     };
-  }
-
-  // 5张4超级炸弹（万能红桃3 + 4张4）
-  if (cards.length === 5 && heart3IsWild) {
-    const isSuperBomb = isSuperBombCards(cards, heart3IsWild);
-    if (isSuperBomb) {
-      return {
-        pattern: CardPattern.SuperBomb,
-        mainRank: Rank.Four,
-        isBomb: true,
-        bombLevel: 3,
-      };
-    }
   }
 
   // 不支持的牌型（顺子、连对等）

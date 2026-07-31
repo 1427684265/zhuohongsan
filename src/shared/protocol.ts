@@ -106,6 +106,12 @@ export interface ServerLiberated {
   seats: SeatInfo[];
 }
 
+export interface ServerLiberationDeclined {
+  type: 'SERVER_LIBERATION_DECLINED';
+  /** 红桃5持有者/做出不解放选择的座位。 */
+  seatIndex: number;
+}
+
 export interface ServerYourTurn {
   type: 'SERVER_YOUR_TURN';
   /** 当前必须出的牌（首轮强制红5等） */
@@ -152,6 +158,8 @@ export interface ServerPlayerPassed {
 export interface ServerPlayError {
   type: 'SERVER_PLAY_ERROR';
   message: string;
+  /** 本次被拒绝的出牌，便于客户端日志展示。 */
+  cards?: Card[];
 }
 
 export interface ServerBomb3Triggered {
@@ -176,14 +184,16 @@ export interface ServerFollowBomb3Waiting {
   type: 'SERVER_FOLLOW_BOMB3_WAITING';
 }
 
-/** 跟报检查结束；不携带是否存在跟报者，避免泄露独红身份。 */
+/** 跟报检查结束；若没有单独的跟报结果，前端可记录为没有其他玩家跟报。 */
 export interface ServerFollowBomb3Settled {
   type: 'SERVER_FOLLOW_BOMB3_SETTLED';
 }
 
 export interface ServerFollowBomb3Result {
   type: 'SERVER_FOLLOW_BOMB3_RESULT';
+  /** 做出跟报/不跟报选择的方块3持有者。 */
   seatIndex: number;
+  /** true=跟报，false=明确选择不跟报。 */
   followed: boolean;
 }
 
@@ -261,6 +271,7 @@ export type ServerMessage =
   | ServerPhaseChange
   | ServerLiberationPrompt
   | ServerLiberated
+  | ServerLiberationDeclined
   | ServerYourTurn
   | ServerTurnChanged
   | ServerTrickReset
