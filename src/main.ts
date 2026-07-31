@@ -119,11 +119,11 @@ function renderMyHand(dealing = false) {
   if (countEl) countEl.textContent = String(myHand.length);
   if (badge) badge.classList.add('visible');
 
-  const cardW = window.innerHeight < 510 ? 58 : 70;
+  const cardW = window.innerHeight < 510 ? 64 : 74;
   const containerW = el.parentElement?.clientWidth || window.innerWidth - 24;
   const n = myHand.length;
   // 默认错落堆叠 -24px
-  let overlapMargin = -24;
+  let overlapMargin = -22;
   if (n > 1) {
     const totalNeeded = cardW + (n - 1) * (cardW + overlapMargin);
     if (totalNeeded > containerW) {

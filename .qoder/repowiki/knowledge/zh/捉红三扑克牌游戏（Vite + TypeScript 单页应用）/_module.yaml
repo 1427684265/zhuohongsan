@@ -1,6 +1,6 @@
 schema_version: 1
 module_path: ""
-title: 捉红三扑克牌游戏（Vite + TypeScript 前端工程）
+title: 捉红三扑克牌游戏（Vite + TypeScript 单页应用）
 scope:
     - index.html
     - package.json

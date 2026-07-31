@@ -474,6 +474,64 @@
     #centerArea{display:block;position:absolute;left:50%;top:54%;width:1px;height:1px;transform:translate(-50%,-50%);pointer-events:none}
     #decisionArea{top:auto;bottom:min(250px,33vh)}#myArea{padding-bottom:0}#actions{padding:7px 16px 4px;margin-bottom:0;transform:translateY(7px);position:relative;z-index:2;background:linear-gradient(180deg,transparent,rgba(3,16,56,.12))}#myHandWrap{padding:20px 6px 0}
     @media(max-height:510px){.avatar-wrap{width:51px;height:51px}.avatar-wrap .avatar-icon{width:28px;height:28px}#myProfile .avatar-wrap{width:55px;height:55px}.pname,.my-name{font-size:12px}#myHandWrap{min-height:104px;padding:12px 6px 0}.card{width:58px;height:85px;padding:5px}.card .corner-tl .c-rank{font-size:23px}.card .corner-tl .c-suit{font-size:15px}.card .center-suit{font-size:39px}.btn{min-width:112px;height:46px;font-size:18px}#decisionArea{bottom:max(108px,29vh)}#played-bottom{top:52%}.turn-timer{width:36px;height:36px;font-size:16px}#timer-top{left:calc(100% + 9px);top:4px}#timer-left{left:calc(100% + 8px);top:4px}#timer-right{right:calc(100% + 8px);top:4px}#timer-bottom{left:45px;top:-18px}.opp-cards{transform:scale(.92);transform-origin:top center;margin-bottom:-3px}}
+    /* ===== 斗地主质感视觉升级 ===== */
+    body{background:radial-gradient(ellipse at 50% 38%,rgba(69,143,211,.78) 0%,rgba(28,88,158,.52) 37%,transparent 66%),linear-gradient(145deg,#183d80 0%,#245fa6 48%,#163878 100%)}
+    #table{box-shadow:inset 0 -24px 38px rgba(3,12,42,.48)}
+    #table::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:0;background:repeating-linear-gradient(62deg,rgba(255,255,255,.022) 0 1px,transparent 1px 5px),repeating-linear-gradient(-28deg,rgba(3,18,56,.025) 0 1px,transparent 1px 7px);mix-blend-mode:soft-light}
+    #table::after{background:radial-gradient(ellipse at 50% 42%,transparent 38%,rgba(3,13,49,.48) 100%)}
+    #logoMark{top:42%;opacity:.055}#logoMark .logo-suit{fill:#d7e8ff;filter:none}#logoMark .logo-text{color:#d7e8ff;text-shadow:none}
+
+    #topBar .icon-btn{width:48px;height:48px;border-radius:11px;background:linear-gradient(145deg,rgba(7,31,82,.66),rgba(8,25,65,.42));border:1px solid rgba(172,210,255,.15);box-shadow:inset 0 1px rgba(255,255,255,.12),0 4px 12px rgba(1,11,40,.3)}
+    #topBar .icon-btn svg{width:29px;height:29px;stroke:#f3f8ff}
+
+    .player-box{gap:3px}.avatar-wrap{overflow:hidden;border-color:rgba(235,247,255,.96);box-shadow:0 4px 12px rgba(3,15,50,.48),0 0 0 2px rgba(12,39,92,.42)}
+    .avatar-wrap .avatar-icon,.avatar-wrap .avatar-img{display:none!important}
+    .avatar-wrap::before{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;font:900 24px/1 'Microsoft YaHei',sans-serif;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.46);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+    .avatar-wrap::after{content:'';position:absolute;inset:4px;border-radius:50%;border:1px solid rgba(255,255,255,.2);pointer-events:none}
+    #av-top{background:radial-gradient(circle at 32% 24%,#c7a5ff,#6953c4 55%,#30256f)}#av-top::before{content:'策'}
+    #av-left{background:radial-gradient(circle at 32% 24%,#8fe7d7,#24967e 56%,#12564d)}#av-left::before{content:'稳'}
+    #av-right{background:radial-gradient(circle at 32% 24%,#ffd293,#da7b35 56%,#7e391d)}#av-right::before{content:'勇'}
+    #av-bottom{background:radial-gradient(circle at 32% 24%,#8edcff,#277ebc 58%,#174d89)}#av-bottom::before{content:'我'}
+    .pname,.my-name{padding:2px 8px;border-radius:9px;background:rgba(7,27,68,.56);color:#f7fbff;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+
+    #seatLeft .player-box,#seatRight .player-box,#seatTop .player-box{display:grid;align-items:center;justify-items:center;column-gap:7px;row-gap:2px}
+    #seatLeft .player-box{grid-template-columns:58px 42px;grid-template-rows:58px auto auto}
+    #seatLeft .avatar-wrap{grid-column:1;grid-row:1}#seatLeft .pname{grid-column:1;grid-row:2}#seatLeft .faction-badge{grid-column:1;grid-row:3}#seatLeft .opp-cards{grid-column:2;grid-row:1}
+    #seatRight .player-box{grid-template-columns:42px 58px;grid-template-rows:58px auto auto}
+    #seatRight .avatar-wrap{grid-column:2;grid-row:1}#seatRight .pname{grid-column:2;grid-row:2}#seatRight .faction-badge{grid-column:2;grid-row:3}#seatRight .opp-cards{grid-column:1;grid-row:1}
+    #seatTop .player-box{grid-template-columns:58px 42px;grid-template-rows:58px auto auto}
+    #seatTop .avatar-wrap{grid-column:1;grid-row:1}#seatTop .pname{grid-column:1;grid-row:2}#seatTop .faction-badge{grid-column:1;grid-row:3}#seatTop .opp-cards{grid-column:2;grid-row:1}
+    .opp-cards{width:38px;height:48px;margin:0}.opp-cards::before,.opp-cards::after,.opp-card-top{width:34px;height:45px;border-radius:5px;background:linear-gradient(145deg,#eff9ff 0 9%,#2a67ad 10% 18%,#123c7a 19% 83%,#2f6db1 84% 91%,#e8f6ff 92%);border-color:rgba(238,249,255,.85)}
+    .opp-card-top .cnt-badge{font-size:21px;color:#fff0a5;text-shadow:0 2px 2px rgba(0,8,35,.95),0 0 5px rgba(0,0,0,.75)}
+
+    .card{background:linear-gradient(158deg,#fffef9 0%,#f6f2e9 100%);border-color:#c9c5bc;border-radius:7px;color:#171b2b;box-shadow:0 5px 9px rgba(1,10,35,.3),0 1px 2px rgba(0,0,0,.2)}
+    .card.red,.card.joker-red{color:#c92832}.card.black,.card.joker-black{color:#171b2b}.card.joker-red{background:linear-gradient(158deg,#fffdf8,#f8eee8)}.card.joker-black{background:linear-gradient(158deg,#fffef9,#eeeef0)}
+    .card .corner-tl .c-rank{font-family:Georgia,'Times New Roman',serif;font-weight:900}.card .center-suit{opacity:.96}
+    .card.selected{border-color:#ffe7a0;box-shadow:0 0 0 2px rgba(255,232,151,.95),0 0 20px rgba(255,196,55,.6),0 10px 24px rgba(0,0,0,.32)}
+
+    #decisionArea{top:auto;bottom:clamp(128px,26vh,220px);transform:translateX(-50%);gap:6px}
+    #actionText{font-size:18px;color:#fff3c4;font-weight:900;text-shadow:0 2px 5px rgba(0,0,0,.72)}
+    #decisionBtns .btn,#actions .btn{height:48px;min-width:126px;padding:0 26px;font-size:18px;font-weight:900;border-radius:25px;border:1px solid rgba(224,241,255,.62);text-shadow:0 2px 2px rgba(0,0,0,.28)}
+    .btn-secondary,.btn-pass,.btn-no{color:#fff;background:linear-gradient(180deg,#7cc9f6 0%,#4c83d9 47%,#5146b5 100%);box-shadow:inset 0 2px rgba(255,255,255,.48),inset 0 -3px rgba(28,24,105,.35),0 5px 10px rgba(3,15,50,.38)}
+    .btn-primary,.btn-play,.btn-liberate,.btn-bomb3{color:#633100;background:linear-gradient(180deg,#ffec8b 0%,#ffc448 43%,#f28a22 100%);box-shadow:inset 0 2px rgba(255,255,255,.6),inset 0 -3px rgba(164,74,7,.25),0 5px 10px rgba(3,15,50,.38)}
+    #myHandWrap{width:min(92vw,1180px);min-height:128px;padding:18px 6px 0}#actions{transform:translateY(5px)}
+    #myProfile{left:max(12px,env(safe-area-inset-left));bottom:max(7px,env(safe-area-inset-bottom));gap:6px}#myProfile .avatar-wrap{width:61px;height:61px}.my-info{gap:3px;padding-bottom:3px}.my-name{font-size:13px}#myBadge{font-size:12px;padding:2px 7px;background:rgba(7,28,70,.72)}
+    .faction-badge{border-color:rgba(255,255,255,.5)}.faction-badge.red{background:linear-gradient(180deg,#ef6e64,#a91829)}.faction-badge.solo{background:linear-gradient(180deg,#ffbf68,#c9531e)}.faction-badge.black{background:linear-gradient(180deg,#4d5e83,#202b49)}
+
+    @media(max-height:510px){
+      #seatLeft{left:max(10px,env(safe-area-inset-left));top:40%}#seatRight{right:max(10px,env(safe-area-inset-right));top:40%}#seatTop{top:max(8px,env(safe-area-inset-top))}
+      #seatLeft .player-box{grid-template-columns:52px 39px;grid-template-rows:52px auto auto}#seatRight .player-box{grid-template-columns:39px 52px;grid-template-rows:52px auto auto}#seatTop .player-box{grid-template-columns:52px 39px;grid-template-rows:52px auto auto}
+      .avatar-wrap{width:52px;height:52px}.avatar-wrap::before{font-size:21px}.pname{font-size:12px;padding:2px 7px}
+      .opp-cards::before,.opp-cards::after,.opp-card-top{width:31px;height:41px}.opp-card-top .cnt-badge{font-size:19px}
+      #decisionArea{bottom:124px}#actionText{font-size:17px}#decisionBtns .btn,#actions .btn{height:45px;min-width:120px;font-size:17px}
+      #myHandWrap{min-height:112px;padding:14px 5px 0}.card{width:64px;height:94px;padding:5px;border-radius:6px}.card .corner-tl .c-rank{font-size:25px}.card .corner-tl .c-suit{font-size:16px}.card .center-suit{font-size:43px}
+      #myProfile .avatar-wrap{width:53px;height:53px}#myProfile{bottom:4px}.my-name{font-size:12px}#myBadge{font-size:11px}
+      #timer-top{left:calc(100% + 4px);top:4px}#timer-left{left:calc(100% + 4px);top:3px}#timer-right{right:calc(100% + 4px);top:3px}
+    }
+    #actions{align-items:center}
+    #timer-bottom{position:relative;left:auto;top:auto;right:auto;flex:0 0 auto;margin:0 2px}
+    #decisionArea:not(:has(#decisionBtns .btn:not(.hidden))){bottom:calc(clamp(128px,26vh,220px) + 50px)}
+    @media(max-height:510px){#decisionArea:not(:has(#decisionBtns .btn:not(.hidden))){bottom:174px}#timer-bottom{width:36px;height:36px;font-size:16px}}
   </style>
 </head>
 <body>
@@ -578,8 +636,9 @@
   <!-- 我的区域：出牌按钮 + 手牌 -->
   <div id="myArea">
     <div id="actions">
-      <button id="btnPlay"       class="btn btn-play hidden"     onclick="playCards()">出牌</button>
       <button id="btnPass"       class="btn btn-pass hidden"     onclick="passCards()">不出</button>
+      <div class="turn-timer" id="timer-bottom" aria-label="回合倒计时"></div>
+      <button id="btnPlay"       class="btn btn-play hidden"     onclick="playCards()">出牌</button>
     </div>
     <div id="myHandWrap"><div id="myHand"></div></div>
   </div>
@@ -590,7 +649,6 @@
       <svg class="avatar-icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c.7-4.1 3.4-6.2 8-6.2s7.3 2.1 8 6.2"/></svg>
       <img class="avatar-img" src="" alt="">
     </div>
-    <div class="turn-timer" id="timer-bottom" aria-label="回合倒计时"></div>
     <div class="my-info">
       <div class="my-name" id="name-bottom">我</div>
       <div class="faction-badge hidden" id="faction-bottom"></div>
