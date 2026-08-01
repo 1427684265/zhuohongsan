@@ -41,6 +41,13 @@ let followBomb3WaitingForLog = false;
 let followBomb3ResultLogged = false;
 let autoPlayEnabled = false;
 let autoActionTimer: number | null = null;
+let isInitialDealing = false;
+let initialDealToken = 0;
+let dealingVisibleMyHand: Card[] | null = null;
+let dealingCountsBySeat: Map<number, number> | null = null;
+let preserveDealtHandOnNextRender = false;
+let queuedServerMessages: any[] = [];
+let queuedActionRequests: ActionRequest[] = [];
 
 const TOTAL_PLAYERS = 4;
 
@@ -153,12 +160,29 @@ function renderMyHand(dealing = false) {
   const countEl = document.getElementById('myCardCount');
   const badge = document.getElementById('myBadge');
   if (!el) return;
-  if (countEl) countEl.textContent = String(myHand.length);
+  const visibleHand = dealingVisibleMyHand ?? myHand;
+  if (countEl) countEl.textContent = String(visibleHand.length);
   if (badge) badge.classList.add('visible');
 
-  const cardW = window.innerHeight < 510 ? 64 : 74;
-  const containerW = el.parentElement?.clientWidth || window.innerWidth - 24;
-  const n = myHand.length;
+  if (preserveDealtHandOnNextRender && dealingVisibleMyHand === null) {
+    preserveDealtHandOnNextRender = false;
+    const expectedIds = sortHand(myHand).map(card => card.id);
+    const renderedCards = Array.from(el.querySelectorAll<HTMLElement>(':scope > [data-id]'));
+    const renderedIds = renderedCards.map(card => Number(card.dataset.id));
+    if (renderedIds.length === expectedIds.length && renderedIds.every((id, index) => id === expectedIds[index])) {
+      renderedCards.forEach((cardEl, index) => {
+        cardEl.classList.toggle('selected', selectedCards.some(card => card.id === expectedIds[index]));
+      });
+      return;
+    }
+  }
+
+  const cardW = measureHandCardSize().width;
+  const compactLandscape = window.matchMedia('(orientation: landscape) and (max-height: 430px)').matches;
+  // 微信/浏览器横屏会压缩可用高度，左下角个人信息需要预留一点横向空间，避免遮住第一张手牌。
+  const reservedSideSpace = compactLandscape ? Math.min(132, Math.max(104, window.innerWidth * 0.13)) : 0;
+  const containerW = Math.max(260, (el.parentElement?.clientWidth || window.innerWidth - 24) - reservedSideSpace);
+  const n = visibleHand.length;
   // 默认错落堆叠 -24px
   let overlapMargin = -22;
   if (n > 1) {
@@ -168,9 +192,10 @@ function renderMyHand(dealing = false) {
     }
   }
 
-  const sortedHand = sortHand(myHand);
+  // 发牌过程中保持实际拿牌顺序；三轮全部结束后才按牌力排序。
+  const displayedHand = dealingVisibleMyHand === null ? sortHand(visibleHand) : [...visibleHand];
 
-  el.innerHTML = sortedHand.map((card, i) => {
+  el.innerHTML = displayedHand.map((card, i) => {
     const sel = selectedCards.some(c => c.id === card.id);
     const cls = cardCls(card);
     const rank = rankTxt(card.rank);
@@ -193,6 +218,611 @@ function renderMyHand(dealing = false) {
     const id = Number(cardEl.dataset.id);
     if (selectedCards.some(c => c.id === id)) cardEl.classList.add('selected');
   });
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise(resolve => window.setTimeout(resolve, ms));
+}
+
+function nextAnimationFrame(): Promise<void> {
+  return new Promise(resolve => window.requestAnimationFrame(() => resolve()));
+}
+
+function createVisualDealOrder(hand: Card[]): Card[] {
+  const order = [...hand];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  // 极小概率洗牌结果与服务端排序完全相同，主动交换首尾保证发牌阶段不是排序状态。
+  if (order.length > 1 && order.every((card, index) => card.id === hand[index]?.id)) {
+    [order[0], order[order.length - 1]] = [order[order.length - 1], order[0]];
+  }
+  return order;
+}
+
+function dealBackHTML(className = ''): string {
+  return `<div class="deal-card-back ${className}" aria-hidden="true">
+    <div class="deal-back-pattern">捉<br>红<br>三</div>
+  </div>`;
+}
+
+type InitialHandLayout = {
+  cardWidth: number;
+  cardHeight: number;
+  startX: number;
+  step: number;
+};
+
+let initialDealLayoutSnapshot: InitialHandLayout | null = null;
+type PendingOwnDealReveal = {
+  cardEl: HTMLElement;
+  targetX: number;
+  lowY: number;
+  token: number;
+};
+let pendingOwnDealReveal: PendingOwnDealReveal | null = null;
+const activeOwnDealReveals = new Set<Promise<void>>();
+
+function measureHandCardSize(): { width: number; height: number } {
+  const probe = document.createElement('div');
+  probe.className = 'card hand-card-size-probe';
+  probe.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(probe);
+  const rect = probe.getBoundingClientRect();
+  probe.remove();
+  return {
+    width: rect.width || (window.innerHeight < 510 ? 58 : 70),
+    height: rect.height || (window.innerHeight < 510 ? 85 : 102),
+  };
+}
+
+function initialHandLayout(count: number): InitialHandLayout {
+  const handEl = document.getElementById('myHand');
+  const { width: cardWidth, height: cardHeight } = measureHandCardSize();
+  const containerWidth = Math.max(cardWidth, handEl?.clientWidth || window.innerWidth * .7);
+  let step = cardWidth - 22;
+  if (count > 1 && cardWidth + (count - 1) * step > containerWidth) {
+    step = Math.max(cardWidth - 40, (containerWidth - cardWidth) / (count - 1));
+  }
+  const totalWidth = count <= 0 ? 0 : cardWidth + (count - 1) * step;
+  return {
+    cardWidth,
+    cardHeight,
+    startX: Math.max(0, (containerWidth - totalWidth) / 2),
+    step,
+  };
+}
+
+function setupStableInitialHand(): void {
+  const handEl = document.getElementById('myHand');
+  if (!handEl) return;
+  initialDealLayoutSnapshot = null;
+  pendingOwnDealReveal = null;
+  activeOwnDealReveals.clear();
+  handEl.classList.add('initial-deal-hand');
+  handEl.innerHTML = '';
+
+  seats.forEach(seat => {
+    if (seat.seatIndex === mySeatIndex) return;
+    const pos = getTablePosition(seat.seatIndex);
+    const oppEl = document.getElementById(`opp-${pos}`);
+    if (oppEl) {
+      oppEl.innerHTML = '<div class="opp-card-top"><span class="cnt-badge">0</span></div>';
+    }
+  });
+  const countEl = document.getElementById('myCardCount');
+  if (countEl) countEl.textContent = '0';
+}
+
+function stableBottomTargetRect(indexInHand: number): DOMRect | null {
+  const handEl = document.getElementById('myHand');
+  if (!handEl) return null;
+  // 发牌阶段始终使用最终 14 张牌的同一套布局：第一张牌落下后左边缘不再重新居中。
+  const layout = initialDealLayoutSnapshot ?? initialHandLayout(myHand.length);
+  const handRect = handEl.getBoundingClientRect();
+  return new DOMRect(
+    handRect.left + layout.startX + indexInHand * layout.step,
+    handRect.top,
+    layout.cardWidth,
+    layout.cardHeight,
+  );
+}
+
+function dealTargetRect(position: TablePosition, indexInHand: number): DOMRect | null {
+  if (position === 'bottom') return stableBottomTargetRect(indexInHand);
+  return document.getElementById(`opp-${position}`)?.getBoundingClientRect() ?? null;
+}
+
+function updateStableOpponentCount(seatIndex: number, count: number): void {
+  const pos = getTablePosition(seatIndex);
+  const badge = document.querySelector<HTMLElement>(`#opp-${pos} .cnt-badge`);
+  if (badge) badge.textContent = String(count);
+}
+
+function currentLocalCardPosition(cardEl: HTMLElement, handEl: HTMLElement): { x: number; y: number } {
+  const cardRect = cardEl.getBoundingClientRect();
+  const handRect = handEl.getBoundingClientRect();
+  return {
+    x: cardRect.left - handRect.left,
+    y: cardRect.top - handRect.top,
+  };
+}
+
+function stopCardAnimationsAtCurrentPosition(cardEl: HTMLElement, handEl: HTMLElement): { x: number; y: number } {
+  const current = currentLocalCardPosition(cardEl, handEl);
+  cardEl.getAnimations().forEach(animation => animation.cancel());
+  cardEl.style.transform = `translate3d(${current.x}px,${current.y}px,0)`;
+  cardEl.dataset.dealX = String(current.x);
+  return current;
+}
+
+function createOwnFlyingDealCard(card: Card): HTMLElement | null {
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = cardHTML(card, 'deal-flying-card deal-own-flying-card');
+  const cardEl = wrapper.firstElementChild as HTMLElement | null;
+  if (!cardEl) return null;
+  cardEl.dataset.id = String(card.id);
+
+  const back = document.createElement('div');
+  back.className = 'deal-own-card-back';
+  back.innerHTML = '<div class="deal-back-pattern">捉<br>红<br>三</div>';
+  cardEl.appendChild(back);
+  return cardEl;
+}
+
+function revealPreviousOwnDealCard(token: number): Promise<void> | null {
+  const pending = pendingOwnDealReveal;
+  if (!pending || pending.token !== token) return null;
+  pendingOwnDealReveal = null;
+
+  const { cardEl, targetX, lowY } = pending;
+  const back = cardEl.querySelector<HTMLElement>('.deal-own-card-back');
+  // 停掉牌背落地时极轻的压缩回弹，从当前低位进入同一条“翻面 + 抬升”时间轴。
+  cardEl.getAnimations().forEach(animation => animation.cancel());
+  cardEl.style.transformOrigin = '50% 68%';
+  const reveal = cardEl.animate([
+    {
+      transform: `translate3d(${targetX}px,${lowY}px,0) rotateY(0deg) scaleY(1)`,
+      offset: 0,
+      easing: 'cubic-bezier(.48,.02,.72,.42)',
+    },
+    {
+      // 前半程以翻面为主，只轻微起牌，避免一触发就突然向上跳。
+      transform: `translate3d(${targetX}px,${lowY * .88}px,0) rotateY(88deg) scaleY(.995)`,
+      offset: .48,
+      easing: 'linear',
+    },
+    {
+      // 牌呈侧边时切换到正面，再继续展开；视觉上仍是同一张牌。
+      transform: `translate3d(${targetX}px,${lowY * .88}px,0) rotateY(-88deg) scaleY(.995)`,
+      offset: .501,
+      easing: 'cubic-bezier(.18,.72,.22,1)',
+    },
+    {
+      transform: `translate3d(${targetX}px,${lowY * .34}px,0) rotateY(-38deg) scaleY(1)`,
+      offset: .72,
+      easing: 'cubic-bezier(.16,.82,.24,1)',
+    },
+    {
+      transform: `translate3d(${targetX}px,-.7px,0) rotateY(-4deg) scaleY(1)`,
+      offset: .9,
+      easing: 'ease-out',
+    },
+    { transform: `translate3d(${targetX}px,0,0) rotateY(0deg) scaleY(1)`, offset: 1 },
+  ], {
+    duration: 92,
+    easing: 'linear',
+  });
+  cardEl.style.transform = `translate3d(${targetX}px,0,0)`;
+
+  const faceSwap = back?.animate([
+    { opacity: 1, offset: 0 },
+    { opacity: 1, offset: .49 },
+    { opacity: 0, offset: .51 },
+    { opacity: 0, offset: 1 },
+  ], {
+    duration: 92,
+    easing: 'linear',
+    fill: 'forwards',
+  });
+
+  const completed = Promise.all([
+    reveal.finished.catch(() => undefined),
+    faceSwap?.finished.catch(() => undefined) ?? Promise.resolve(),
+  ]).then(() => {
+    back?.remove();
+    cardEl.classList.remove('deal-awaiting-reveal');
+    cardEl.dataset.dealY = '';
+    cardEl.style.transformOrigin = '';
+  });
+  activeOwnDealReveals.add(completed);
+  void completed.finally(() => activeOwnDealReveals.delete(completed));
+  return completed;
+}
+
+async function waitForOwnDealReveals(): Promise<void> {
+  await Promise.all([...activeOwnDealReveals]);
+}
+
+async function landOwnDealtCard(
+  cardEl: HTMLElement,
+  indexInHand: number,
+  targetRect: DOMRect,
+  token: number,
+): Promise<void> {
+  const handEl = document.getElementById('myHand');
+  if (!handEl) return;
+
+  // 当前牌到达时，上一张牌立即翻面并抬到正常高度；当前牌先保持低位牌背。
+  revealPreviousOwnDealCard(token);
+
+  // 在同一个绘制任务里把固定定位的飞牌切换为手牌绝对定位，节点和屏幕坐标均不变。
+  cardEl.getAnimations().forEach(animation => animation.cancel());
+  cardEl.classList.add('initial-hand-card');
+  cardEl.classList.remove('deal-flying-card', 'deal-own-flying-card');
+  cardEl.style.cssText = '';
+  handEl.appendChild(cardEl);
+
+  const handRect = handEl.getBoundingClientRect();
+  const layout = initialDealLayoutSnapshot ?? initialHandLayout(myHand.length);
+  const targetX = layout.startX + indexInHand * layout.step;
+  const absoluteCardTop = handRect.bottom - targetRect.height;
+  const targetY = targetRect.top - absoluteCardTop;
+  cardEl.style.width = `${layout.cardWidth}px`;
+  cardEl.style.height = `${layout.cardHeight}px`;
+  cardEl.style.zIndex = String(indexInHand + 1);
+  cardEl.dataset.dealX = String(targetX);
+  cardEl.dataset.dealY = String(targetY);
+  cardEl.style.transform = `translate3d(${targetX}px,${targetY}px,0)`;
+  cardEl.classList.add('deal-awaiting-reveal');
+  pendingOwnDealReveal = { cardEl, targetX, lowY: targetY, token };
+
+  // 低位落下后做一次极轻的受力回弹；幅度控制在 1px 左右，不形成上下浮动。
+  cardEl.animate([
+    { transform: `translate3d(${targetX}px,${targetY}px,0) scaleY(1)` },
+    { transform: `translate3d(${targetX}px,${targetY + 1.1}px,0) scaleY(.988)`, offset: .58 },
+    { transform: `translate3d(${targetX}px,${targetY}px,0) scaleY(1)` },
+  ], {
+    duration: 72,
+    easing: 'cubic-bezier(.2,.72,.25,1)',
+  });
+
+  cardEl.setAttribute('onclick', `window.cardClick(${cardEl.dataset.id})`);
+  cardEl.style.opacity = '1';
+
+  const countEl = document.getElementById('myCardCount');
+  if (countEl) countEl.textContent = String(indexInHand + 1);
+}
+
+function flyInitialDealCard(
+  position: TablePosition,
+  indexInHand: number,
+  token: number,
+  withinWaveIndex: number,
+  waveCardCount: number,
+  seatOrder: number,
+  startDelay: number,
+  ownCard: Card | null,
+  onArrive: () => void,
+): Promise<void> {
+  const deck = document.getElementById('dealDeck');
+  const target = dealTargetRect(position, indexInHand);
+  if (!deck || !target || token !== initialDealToken) return Promise.resolve();
+
+  const source = deck.getBoundingClientRect();
+  const card = document.createElement('div');
+  if (!ownCard) card.innerHTML = dealBackHTML('deal-flying-card');
+  const flying = ownCard
+    ? createOwnFlyingDealCard(ownCard)
+    : card.firstElementChild as HTMLElement | null;
+  if (!flying) return Promise.resolve();
+
+  const compact = window.innerHeight <= 430;
+  const startWidth = ownCard ? target.width : compact ? 43 : 54;
+  const startHeight = ownCard ? target.height : Math.round(startWidth * 1.42);
+  const ownLandingOffsetY = ownCard ? Math.min(9, Math.max(7, target.height * .1)) : 0;
+  const targetX = target.left + target.width / 2;
+  const targetY = target.top + target.height / 2 + ownLandingOffsetY;
+  const landingTarget = ownCard
+    ? new DOMRect(target.left, target.top + ownLandingOffsetY, target.width, target.height)
+    : target;
+  const sourceX = source.left + source.width / 2;
+  const sourceY = source.top + source.height / 2;
+  const dx = targetX - sourceX;
+  const dy = targetY - sourceY;
+  const fanIndex = withinWaveIndex - (waveCardCount - 1) / 2;
+  const directionBias = ({ left: -1.1, right: 1.1, top: 0, bottom: 0 } as Record<TablePosition, number>)[position];
+  const fanX = fanIndex * 34 + directionBias * 42 + (seatOrder - 1.5) * 5;
+  const fanY = -48 - Math.abs(fanIndex) * 8 + (position === 'bottom' ? 18 : 0);
+  const arc = position === 'bottom' ? -42 : (position === 'top' ? 28 : -24);
+  const endScale = position === 'bottom' ? 1 : .68;
+  const endTransform = `translate3d(${dx}px,${dy}px,0) scale(${endScale})`;
+
+  flying.style.cssText = `
+    position:fixed;left:${sourceX - startWidth / 2}px;top:${sourceY - startHeight / 2}px;
+    width:${startWidth}px;height:${startHeight}px;z-index:88;pointer-events:none;
+    transform-origin:center;will-change:transform,opacity;
+  `;
+  document.body.appendChild(flying);
+
+  const flightFrames: Keyframe[] = ownCard ? [
+    {
+      transform: 'translate3d(0,0,0) scale(.82)',
+      opacity: .9,
+      offset: 0,
+      easing: 'cubic-bezier(.18,.7,.4,1)',
+    },
+    {
+      transform: `translate3d(${fanX}px,${fanY}px,0) scale(1.08)`,
+      opacity: 1,
+      offset: .22,
+      easing: 'cubic-bezier(.35,0,.65,1)',
+    },
+    {
+      // 中段保持同一高度，避免牌在中央等待时上下浮动。
+      transform: `translate3d(${fanX * 1.04}px,${fanY}px,0) scale(1.08)`,
+      opacity: 1,
+      offset: .56,
+      easing: 'cubic-bezier(.4,0,.25,1)',
+    },
+    {
+      transform: `translate3d(${dx * .58 + fanX * .18}px,${dy * .58 + arc}px,0) scale(1.05)`,
+      opacity: 1,
+      offset: .82,
+      easing: 'cubic-bezier(.22,.75,.25,1)',
+    },
+    { transform: endTransform, opacity: 1, offset: 1 },
+  ] : [
+    { transform: 'translate3d(0,0,0) scale(.82)', opacity: .9, offset: 0 },
+    { transform: `translate3d(${fanX}px,${fanY}px,0) scale(1.08)`, opacity: 1, offset: .22 },
+    { transform: `translate3d(${fanX * 1.04}px,${fanY - 3}px,0) scale(1.08)`, opacity: 1, offset: .48 },
+    { transform: `translate3d(${dx * .58 + fanX * .18}px,${dy * .58 + arc}px,0) scale(1.05)`, opacity: 1, offset: .76 },
+    { transform: endTransform, opacity: 1, offset: 1 },
+  ];
+  const animation = flying.animate(flightFrames, {
+    duration: ownCard ? (compact ? 380 : 430) : (compact ? 650 : 710),
+    delay: startDelay,
+    easing: ownCard ? 'linear' : 'cubic-bezier(.18,.7,.18,1)',
+    fill: 'forwards',
+  });
+
+  return animation.finished
+    .catch(() => undefined)
+    .then(async () => {
+      if (token !== initialDealToken) {
+        flying.remove();
+        return;
+      }
+      if (ownCard && position === 'bottom') {
+        // 显式取消飞行动画的 forwards 填充，否则重挂到手牌容器后旧 transform 会继续覆盖新坐标。
+        animation.cancel();
+        await landOwnDealtCard(flying, indexInHand, landingTarget, token);
+        onArrive();
+        return;
+      }
+
+      onArrive();
+      const flipAway = flying.animate([
+        { transform: `${endTransform} rotateY(0deg)`, opacity: 1 },
+        { transform: `${endTransform} rotateY(-86deg)`, opacity: 0 },
+      ], {
+        duration: 150,
+        easing: 'ease-in',
+        fill: 'forwards',
+      });
+      void flipAway.finished
+        .catch(() => undefined)
+        .then(() => flying.remove());
+    });
+}
+
+async function gatherAndSortInitialHand(token: number): Promise<void> {
+  const handEl = document.getElementById('myHand');
+  const rawCards = Array.from(handEl?.querySelectorAll<HTMLElement>('.initial-hand-card') ?? []);
+  if (!handEl || rawCards.length === 0 || token !== initialDealToken) {
+    dealingVisibleMyHand = null;
+    renderMyHand();
+    return;
+  }
+
+  const layout = initialDealLayoutSnapshot ?? initialHandLayout(rawCards.length);
+  const gatherX = (handEl.clientWidth - layout.cardWidth) / 2;
+  const gatherAnimations = rawCards.map(card => {
+    const current = stopCardAnimationsAtCurrentPosition(card, handEl);
+    return card.animate([
+      { transform: `translate3d(${current.x}px,${current.y}px,0) scale(1)` },
+      { transform: `translate3d(${gatherX}px,0,0) scale(.96)` },
+    ], {
+      duration: 270,
+      easing: 'cubic-bezier(.4,0,.2,1)',
+      fill: 'forwards',
+    });
+  });
+  await Promise.all(gatherAnimations.map(animation => animation.finished.catch(() => undefined)));
+  if (token !== initialDealToken) return;
+  gatherAnimations.forEach(animation => animation.cancel());
+  rawCards.forEach(card => {
+    card.style.transform = `translate3d(${gatherX}px,0,0) scale(.96)`;
+  });
+
+  const sortedIds = sortHand(myHand).map(card => card.id);
+  const sortedCards = [...rawCards].sort(
+    (a, b) => sortedIds.indexOf(Number(a.dataset.id)) - sortedIds.indexOf(Number(b.dataset.id)),
+  );
+  sortedCards.forEach(card => handEl.appendChild(card));
+  const sortedLayout = initialDealLayoutSnapshot ?? initialHandLayout(sortedCards.length);
+  const spreadAnimations = sortedCards.map((card, index) => {
+    const targetX = sortedLayout.startX + index * sortedLayout.step;
+    card.style.zIndex = String(index + 1);
+    card.dataset.dealX = String(targetX);
+    card.style.transform = `translate3d(${targetX}px,0,0)`;
+    return card.animate([
+      { transform: `translate3d(${gatherX}px,0,0) scale(.96)` },
+      { transform: `translate3d(${targetX}px,0,0) scale(1)` },
+    ], {
+      duration: 380,
+      delay: index * 14,
+      easing: 'cubic-bezier(.18,.8,.2,1)',
+      fill: 'backwards',
+    });
+  });
+  await Promise.all(spreadAnimations.map(animation => animation.finished.catch(() => undefined)));
+  // 给“展开完成”单独保留一个可绘制的稳定帧，再切换普通 flex 布局。
+  // 这样最后一段正常展开运动不会和布局交接挤在同一帧里。
+  await nextAnimationFrame();
+  await nextAnimationFrame();
+
+  const beforeHandoff = new Map(
+    sortedCards.map(card => [Number(card.dataset.id), card.getBoundingClientRect()] as const),
+  );
+  dealingVisibleMyHand = null;
+  // 普通手牌自带 transform transition；交接时先禁用，避免它与 FLIP 同时接管 transform。
+  handEl.classList.add('deal-handoff');
+  handEl.classList.remove('initial-deal-hand');
+  sortedCards.forEach((card, index) => {
+    card.classList.remove('initial-hand-card');
+    card.style.width = '';
+    card.style.height = '';
+    card.style.position = '';
+    card.style.left = '';
+    card.style.bottom = '';
+    card.style.transform = '';
+    card.style.opacity = '';
+    card.style.willChange = '';
+    card.style.zIndex = String(index + 1);
+    card.style.marginLeft = index === 0 ? '' : `${sortedLayout.step - sortedLayout.cardWidth}px`;
+    card.dataset.dealX = '';
+  });
+
+  // FLIP 兜底：临时绝对定位布局切换为普通 flex 布局时仍从上一帧的真实位置连续运动。
+  const handoffAnimations = sortedCards.flatMap(card => {
+    const before = beforeHandoff.get(Number(card.dataset.id));
+    if (!before) return [];
+    const after = card.getBoundingClientRect();
+    const dx = before.left - after.left;
+    const dy = before.top - after.top;
+    if (Math.hypot(dx, dy) <= .1) return [];
+    return [card.animate([
+      { transform: `translate3d(${dx}px,${dy}px,0)` },
+      { transform: 'translate3d(0,0,0)' },
+    ], {
+      duration: 140,
+      easing: 'cubic-bezier(.2,.8,.2,1)',
+    })];
+  });
+  await Promise.all(handoffAnimations.map(animation => animation.finished.catch(() => undefined)));
+  handEl.classList.remove('deal-handoff');
+  preserveDealtHandOnNextRender = true;
+}
+
+async function animateInitialDeal(): Promise<void> {
+  const token = ++initialDealToken;
+  isInitialDealing = true;
+  dealingVisibleMyHand = [];
+  dealingCountsBySeat = new Map(seats.map(seat => [seat.seatIndex, 0]));
+  selectedCards = [];
+  currentTurnSeat = -1;
+  isWaitingForAction = false;
+  hideAllBtns();
+  setText('正在发牌…');
+
+  document.getElementById('table')?.classList.add('initial-dealing');
+  document.getElementById('dealStage')?.classList.add('visible');
+
+  renderOpponents();
+  renderMyInfo();
+  renderMyHand();
+  setupStableInitialHand();
+  document.querySelectorAll('#seatTop .player-box,#seatLeft .player-box,#seatRight .player-box,#myProfile')
+    .forEach((el, index) => {
+      (el as HTMLElement).style.setProperty('--seat-in-delay', `${index * 70}ms`);
+      el.classList.add('deal-seat-enter');
+    });
+  await delay(260);
+  // 等 flex/响应式布局完成后只测量一次，整个三批发牌都沿用同一组落点。
+  initialDealLayoutSnapshot = initialHandLayout(myHand.length);
+
+  const targets = seats.map(seat => ({
+    seat,
+    position: getTablePosition(seat.seatIndex),
+    count: seat.seatIndex === mySeatIndex ? myHand.length : seat.handCount,
+  }));
+  const maxCards = Math.max(...targets.map(item => item.count), 0);
+  const myDealOrder = createVisualDealOrder(myHand);
+  const cardsPerWave = Math.ceil(maxCards / 3);
+  const dealStatus = document.querySelector<HTMLElement>('#dealStage .deal-status');
+
+  for (let wave = 0; wave < 3 && token === initialDealToken; wave++) {
+    const waveStart = wave * cardsPerWave;
+    const waveEnd = Math.min(maxCards, waveStart + cardsPerWave);
+    if (waveStart >= waveEnd) break;
+    if (dealStatus) dealStatus.textContent = '发牌中';
+    document.getElementById('dealDeck')?.classList.remove('deal-wave-pulse');
+    void document.getElementById('dealDeck')?.offsetWidth;
+    document.getElementById('dealDeck')?.classList.add('deal-wave-pulse');
+
+    const flights: Promise<void>[] = [];
+    const waveCardCount = waveEnd - waveStart;
+    for (let cardIndex = waveStart; cardIndex < waveEnd; cardIndex++) {
+      targets.forEach((item, seatOrder) => {
+        if (cardIndex >= item.count) return;
+        const withinWaveIndex = cardIndex - waveStart;
+        const isOwnSeat = item.seat.seatIndex === mySeatIndex;
+        // 我方牌用更短飞行 + 更大发射间隔：上一张到手后，下一张仍在牌堆/飞行中，
+        // 避免整批牌同时挤到手牌区，再一起等待翻面。
+        const startDelay = withinWaveIndex * (isOwnSeat ? 108 : 46) + seatOrder * 14;
+        const flight = flyInitialDealCard(
+          item.position,
+          cardIndex,
+          token,
+          withinWaveIndex,
+          waveCardCount,
+          seatOrder,
+          startDelay,
+          isOwnSeat ? myDealOrder[cardIndex] : null,
+          () => {
+            if (token !== initialDealToken) return;
+            dealingCountsBySeat?.set(item.seat.seatIndex, cardIndex + 1);
+            if (!isOwnSeat) {
+              updateStableOpponentCount(item.seat.seatIndex, cardIndex + 1);
+            }
+          },
+        );
+        flights.push(flight);
+      });
+    }
+    await Promise.all(flights);
+    // 每批最后一张没有“下一张”触发，批次结束时单独完成翻面抬升。
+    revealPreviousOwnDealCard(token);
+    if (wave < 2 && token === initialDealToken) await delay(280);
+  }
+
+  if (token !== initialDealToken) return;
+  if (dealStatus) dealStatus.textContent = '整理手牌';
+  await Promise.all([delay(100), waitForOwnDealReveals()]);
+  await gatherAndSortInitialHand(token);
+  if (token !== initialDealToken) return;
+
+  dealingCountsBySeat = null;
+  initialDealLayoutSnapshot = null;
+  isInitialDealing = false;
+  document.getElementById('dealStage')?.classList.remove('visible');
+  document.getElementById('table')?.classList.remove('initial-dealing');
+  document.querySelectorAll('.deal-seat-enter').forEach(el => el.classList.remove('deal-seat-enter'));
+  renderAll();
+  addLog(`手牌 ${myHand.length}张：${myHand.map(cardToString).join(' ')}`);
+
+  // 先让 14 张普通手牌完整绘制一帧，再处理红5解放等排队规则消息。
+  // 否则删牌和发牌布局交接会挤在同一帧，视觉上像整副牌突然重居中。
+  await nextAnimationFrame();
+  await nextAnimationFrame();
+  if (token !== initialDealToken) return;
+
+  const messages = queuedServerMessages.splice(0);
+  messages.forEach(message => onServerMessage(message));
+  const requests = queuedActionRequests.splice(0);
+  requests.forEach(request => handleActionRequest(request));
 }
 
 // ===== 出牌动画 =====
@@ -431,10 +1061,11 @@ function renderOpponents() {
 
     // 剩余牌数仅标注在牌背图标上，杜绝信息重复
     if (oppEl) {
+      const displayedCount = dealingCountsBySeat?.get(seat.seatIndex) ?? seat.handCount;
       if (seat.isEliminated) {
         oppEl.innerHTML = `<div class="opp-card-top"><span class="cnt-badge">完</span></div>`;
-      } else if (seat.handCount > 0) {
-        oppEl.innerHTML = `<div class="opp-card-top"><span class="cnt-badge">${seat.handCount}</span></div>`;
+      } else if (displayedCount > 0) {
+        oppEl.innerHTML = `<div class="opp-card-top"><span class="cnt-badge">${displayedCount}</span></div>`;
       } else {
         oppEl.innerHTML = '';
       }
@@ -450,7 +1081,7 @@ function renderMyInfo() {
   const nameEl = document.getElementById('name-bottom');
   const mySeat = seats.find(seat => seat.seatIndex === mySeatIndex);
   if (badge && countEl) {
-    countEl.textContent = String(myHand.length);
+    countEl.textContent = String((dealingVisibleMyHand ?? myHand).length);
     badge.classList.add('visible');
   }
   if (nameEl && mySeat) nameEl.textContent = mySeat.name;
@@ -676,6 +1307,11 @@ function renderAll() {
 
 // ===== 消息处理 =====
 function onServerMessage(msg: any) {
+  if (isInitialDealing && msg.type !== 'SERVER_GAME_START') {
+    queuedServerMessages.push(msg);
+    return;
+  }
+
   switch (msg.type) {
 
     case 'SERVER_GAME_START':
@@ -693,10 +1329,9 @@ function onServerMessage(msg: any) {
       renderedPlayZoneSignatures.clear();
       setTurnDeadline();
       addLog(`游戏开始！你是 座位${mySeatIndex + 1}`);
-      addLog(`手牌 ${myHand.length}张：${myHand.map(cardToString).join(' ')}`);
       renderOpponents();
       renderMyInfo();
-      renderMyHand(true);
+      void animateInitialDeal();
       break;
 
     case 'SERVER_LIBERATION_PROMPT':
@@ -953,6 +1588,11 @@ function onServerMessage(msg: any) {
 };
 
 function handleActionRequest(request: ActionRequest) {
+  if (isInitialDealing) {
+    queuedActionRequests.push(request);
+    return;
+  }
+
   hideAllBtns();
   isWaitingForAction = true;
 

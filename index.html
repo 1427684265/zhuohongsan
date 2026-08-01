@@ -18,6 +18,9 @@
     body{
       font-family:'PingFang SC','Microsoft YaHei',sans-serif;
       color:#fff;
+      width:100%;
+      height:100vh;
+      height:100dvh;
       min-height:100vh;
       overflow:hidden;
       background:
@@ -57,7 +60,7 @@
 
     /* ===== 牌桌主体 ===== */
     #table{
-      flex:1;position:relative;overflow:hidden;
+      flex:1;min-height:0;position:relative;overflow:hidden;
     }
 
     /* 中央装饰 LOGO（底层水印） */
@@ -232,6 +235,11 @@
       box-shadow:0 0 0 2px rgba(255,255,255,0.9),0 0 22px rgba(255,255,255,0.5),0 10px 28px rgba(0,0,0,0.35);
       z-index:100;
     }
+    .card.hand-card-size-probe{
+      position:fixed!important;left:-10000px!important;top:-10000px!important;
+      margin:0!important;transform:none!important;transition:none!important;
+      visibility:hidden!important;pointer-events:none!important;
+    }
 
     /* 出牌区小牌 */
     .card.card-played{width:40px;height:56px;cursor:default;padding:2px 4px;box-shadow:0 3px 7px rgba(0,0,0,0.25);}
@@ -305,7 +313,7 @@
     }
     .btn:hover::after{left:140%;}
     .btn:active{transform:scale(0.96);}
-    .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;filter:none;}
+    .btn:disabled{opacity:1;cursor:not-allowed;transform:none;filter:saturate(.42) brightness(.72);color:rgba(255,255,255,.64);box-shadow:inset 0 2px rgba(255,255,255,.2),inset 0 -3px rgba(20,28,58,.3),0 4px 8px rgba(3,15,50,.24);}
 
     /* 主按钮：鎏金渐变 */
     .btn-primary{
@@ -441,6 +449,88 @@
     }
     .pop-in{animation:popIn .28s cubic-bezier(.22,.68,0,1.2) both;}
 
+    /* ===== 欢乐斗地主式开局发牌 ===== */
+    #dealStage{
+      position:absolute;inset:0;z-index:34;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;
+      pointer-events:none;opacity:0;visibility:hidden;
+      transition:opacity .18s ease,visibility 0s linear .18s;
+    }
+    #dealStage.visible{opacity:1;visibility:visible;transition-delay:0s;}
+    #dealDeck{
+      position:relative;width:58px;height:82px;
+      filter:drop-shadow(0 12px 16px rgba(1,10,35,.36));
+      transform:translateZ(0);
+    }
+    .deal-card-back{
+      width:58px;height:82px;border-radius:7px;
+      border:2px solid rgba(239,249,255,.94);
+      background:
+        linear-gradient(135deg,rgba(255,255,255,.2),transparent 30%),
+        repeating-linear-gradient(45deg,rgba(255,255,255,.08) 0 2px,transparent 2px 6px),
+        linear-gradient(145deg,#4b96d2,#1f5797 58%,#143d78);
+      box-shadow:inset 0 0 0 2px rgba(13,49,100,.48),inset 0 0 0 4px rgba(225,245,255,.38);
+      display:grid;place-items:center;color:rgba(235,248,255,.86);
+    }
+    .deal-stack-back,.deal-stack-middle,.deal-stack-front{position:absolute;inset:0;}
+    .deal-stack-back{transform:translate(7px,6px) rotate(4deg);opacity:.55;}
+    .deal-stack-middle{transform:translate(4px,3px) rotate(2deg);opacity:.76;}
+    .deal-stack-front{transform:translate(0,0);}
+    .deal-back-pattern{
+      width:31px;height:52px;border:1px solid rgba(238,249,255,.42);border-radius:15px;
+      display:grid;place-items:center;color:#e8f7ff;
+      font-size:11px;font-weight:950;line-height:1.05;text-align:center;
+      text-shadow:0 1px 2px rgba(4,26,73,.72);
+      background:rgba(15,62,121,.2);
+    }
+    .deal-status{
+      margin-top:13px;padding:5px 17px;border-radius:999px;
+      border:1px solid rgba(255,239,166,.68);
+      color:#6c3000;background:linear-gradient(180deg,#fff1a1,#ffc13c 52%,#ec7c1d);
+      box-shadow:0 5px 12px rgba(3,16,53,.32),inset 0 1px rgba(255,255,255,.65);
+      font-size:16px;font-weight:950;letter-spacing:3px;text-shadow:0 1px rgba(255,255,255,.52);
+      animation:dealStatusPulse .9s ease-in-out infinite;
+    }
+    #dealDeck.deal-wave-pulse{animation:dealWavePulse .36s cubic-bezier(.2,.85,.25,1.25);}
+    .deal-flying-card{position:fixed;transition:none!important;margin:0!important;}
+    .deal-own-flying-card{padding:4px 5px;overflow:visible;}
+    .deal-own-card-back{
+      position:absolute;inset:0;z-index:4;
+      width:100%;height:100%;border-radius:inherit;
+      border:2px solid rgba(239,249,255,.94);
+      background:
+        linear-gradient(135deg,rgba(255,255,255,.2),transparent 30%),
+        repeating-linear-gradient(45deg,rgba(255,255,255,.08) 0 2px,transparent 2px 6px),
+        linear-gradient(145deg,#4b96d2,#1f5797 58%,#143d78);
+      box-shadow:inset 0 0 0 2px rgba(13,49,100,.48),inset 0 0 0 4px rgba(225,245,255,.38);
+      display:grid;place-items:center;
+      transform-origin:center;
+      backface-visibility:hidden;
+      will-change:transform,opacity;
+    }
+    .deal-own-card-back .deal-back-pattern{
+      width:54%;height:64%;max-width:31px;
+    }
+    .initial-dealing #decisionArea{opacity:0;pointer-events:none;}
+    .initial-dealing .play-zone{opacity:0;}
+    .initial-dealing #myArea,.initial-dealing #myHand{pointer-events:none;}
+    #myHand.initial-deal-hand{
+      position:relative;display:block;width:100%;
+      height:var(--hand-card-h);min-height:var(--hand-card-h);
+      transform:translateZ(0);perspective:900px;
+    }
+    #myHand.initial-deal-hand .initial-hand-card{
+      position:absolute;left:0;bottom:0;margin-left:0!important;
+      backface-visibility:hidden;transform-style:preserve-3d;
+      will-change:transform,opacity;transition:none!important;
+    }
+    #myHand.initial-deal-hand .initial-hand-card:hover{transform:none;box-shadow:0 5px 9px rgba(1,10,35,.3),0 1px 2px rgba(0,0,0,.2);}
+    #myHand.deal-handoff > .card{transition:none!important;}
+    .deal-seat-enter{animation:dealSeatEnter .4s cubic-bezier(.2,.85,.25,1.25) var(--seat-in-delay,0ms) both;}
+    @keyframes dealWavePulse{0%{transform:scale(.9);filter:brightness(1.35)}65%{transform:scale(1.12);filter:brightness(1.12)}100%{transform:scale(1);filter:brightness(1)}}
+    @keyframes dealStatusPulse{50%{filter:brightness(1.08);transform:scale(1.025)}}
+    @keyframes dealSeatEnter{from{opacity:0;filter:blur(3px);transform:scale(.72)}to{opacity:1;filter:blur(0);transform:scale(1)}}
+
     @keyframes slideFromTop{0%{transform:translateY(-60px) scale(0.7);opacity:0;}100%{transform:translateY(0) scale(1);opacity:1;}}
     @keyframes slideFromLeft{0%{transform:translateX(-70px) scale(0.7);opacity:0;}100%{transform:translateX(0) scale(1);opacity:1;}}
     @keyframes slideFromRight{0%{transform:translateX(70px) scale(0.7);opacity:0;}100%{transform:translateX(0) scale(1);opacity:1;}}
@@ -488,7 +578,7 @@
     .opp-cards{width:38px;height:46px;margin-top:4px}.opp-cards::before,.opp-cards::after{width:31px;height:40px}.opp-card-top{width:31px;height:40px;left:2px}.opp-card-top .cnt-badge{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:block;min-width:0;height:auto;padding:0;border:0;background:transparent;color:#ffe28a;font:900 20px/1 system-ui,sans-serif;text-shadow:0 2px 2px rgba(0,12,42,.95),0 0 4px rgba(0,0,0,.85);box-shadow:none}
     #seatRight .opp-card-top .cnt-badge,#seatTop .opp-card-top .cnt-badge{left:50%;top:50%}
     #centerArea{display:block;position:absolute;left:50%;top:54%;width:1px;height:1px;transform:translate(-50%,-50%);pointer-events:none}
-    #decisionArea{top:auto;bottom:min(250px,33vh)}#myArea{padding-bottom:0}#actions{padding:7px 16px 4px;margin-bottom:0;transform:translateY(7px);position:relative;z-index:2;background:linear-gradient(180deg,transparent,rgba(3,16,56,.12))}#myHandWrap{padding:20px 6px 0}
+    #decisionArea{top:auto;bottom:min(250px,33vh)}#myArea{padding-bottom:0}#actions{padding:7px 16px 4px;margin-bottom:0;transform:translateY(7px);position:relative;z-index:2;background:transparent}#myHandWrap{padding:20px 6px 0}
     @media(max-height:510px){.avatar-wrap{width:51px;height:51px}.avatar-wrap .avatar-icon{width:28px;height:28px}#myProfile .avatar-wrap{width:55px;height:55px}.pname,.my-name{font-size:12px}#myHandWrap{min-height:104px;padding:12px 6px 0}.card{width:58px;height:85px;padding:5px}.card .corner-tl .c-rank{font-size:23px}.card .corner-tl .c-suit{font-size:15px}.card .center-suit{font-size:39px}.btn{min-width:112px;height:46px;font-size:18px}#decisionArea{bottom:max(108px,29vh)}#played-bottom{top:52%}.turn-timer{width:36px;height:36px;font-size:16px}#timer-top{left:calc(100% + 9px);top:4px}#timer-left{left:calc(100% + 8px);top:4px}#timer-right{right:calc(100% + 8px);top:4px}#timer-bottom{left:45px;top:-18px}.opp-cards{transform:scale(.92);transform-origin:top center;margin-bottom:-3px}}
     /* ===== 斗地主质感视觉升级 ===== */
     body{background:radial-gradient(ellipse at 50% 38%,rgba(69,143,211,.78) 0%,rgba(28,88,158,.52) 37%,transparent 66%),linear-gradient(145deg,#183d80 0%,#245fa6 48%,#163878 100%)}
@@ -620,9 +710,135 @@
       #timer-top{left:calc(100% + 4px);top:4px}#timer-left{left:calc(100% + 4px);top:3px}#timer-right{right:calc(100% + 4px);top:3px}
     }
     #actions{align-items:center}
-    #timer-bottom{position:relative;left:auto;top:auto;right:auto;flex:0 0 auto;margin:0 2px}
+    .timer-slot{width:48px;height:42px;display:grid;place-items:center;flex:0 0 48px;}
+    #timer-bottom{position:relative;left:auto;top:auto;right:auto;flex:0 0 auto;margin:0}
     #decisionArea:not(:has(#decisionBtns .btn:not(.hidden))){bottom:calc(clamp(128px,26vh,220px) + 50px)}
     @media(max-height:510px){#decisionArea:not(:has(#decisionBtns .btn:not(.hidden))){bottom:174px}#timer-bottom{width:36px;height:36px;font-size:16px}}
+
+
+    /* ===== 横屏手机 / 微信内置浏览器响应式适配 =====
+       不按 iPhone/安卓机型硬编码，而按真实可用视口高度、宽高比和安全区自动压缩。
+       重点解决：微信横屏上下栏占高度后，日志、右侧玩家、手牌、按钮互相挤压/遮挡。 */
+    :root{
+      --hand-card-w:70px;
+      --hand-card-h:102px;
+      --played-card-w:51px;
+      --played-card-h:73px;
+      --seat-avatar:62px;
+      --seat-card-w:34px;
+      --seat-card-h:45px;
+    }
+    .card{width:var(--hand-card-w);height:var(--hand-card-h);}
+    .card .corner-tl .c-rank{font-size:calc(var(--hand-card-w) * .385);}
+    .card .corner-tl .c-suit{font-size:calc(var(--hand-card-w) * .255);}
+    .card .center-suit{font-size:calc(var(--hand-card-w) * .67);}
+    .card.card-played{width:var(--played-card-w);height:var(--played-card-h);}
+    .card.card-played .corner-tl .c-rank{font-size:calc(var(--played-card-w) * .39);}
+    .card.card-played .corner-tl .c-suit{font-size:calc(var(--played-card-w) * .255);}
+    .card.card-played .center-suit{font-size:calc(var(--played-card-w) * .65);}
+
+    @media (orientation: landscape){
+      :root{
+        --hand-card-w:clamp(56px,5.9vw,70px);
+        --hand-card-h:calc(var(--hand-card-w) * 1.46);
+        --played-card-w:calc(var(--hand-card-w) * .73);
+        --played-card-h:calc(var(--hand-card-w) * 1.04);
+        --seat-avatar:clamp(50px,9.4vh,62px);
+        --seat-card-w:calc(var(--seat-avatar) * .55);
+        --seat-card-h:calc(var(--seat-avatar) * .73);
+      }
+      #seatLeft{top:38%;}
+      #seatRight{top:38%;}
+      .avatar-wrap{width:var(--seat-avatar);height:var(--seat-avatar);}
+      .avatar-wrap::before{font-size:calc(var(--seat-avatar) * .39);}
+      .avatar-wrap::after{width:calc(var(--seat-avatar) * .35);height:calc(var(--seat-avatar) * .35);font-size:calc(var(--seat-avatar) * .22);}
+      #seatLeft .player-box{grid-template-columns:var(--seat-avatar) calc(var(--seat-avatar) * .68);grid-template-rows:var(--seat-avatar) auto auto;}
+      #seatRight .player-box{grid-template-columns:calc(var(--seat-avatar) * .68) var(--seat-avatar);grid-template-rows:var(--seat-avatar) auto auto;}
+      #seatTop .player-box{grid-template-columns:var(--seat-avatar) calc(var(--seat-avatar) * .68);grid-template-rows:var(--seat-avatar) auto auto;}
+      .opp-cards{width:calc(var(--seat-avatar) * .62);height:calc(var(--seat-avatar) * .78);}
+      .opp-cards::before,.opp-cards::after,.opp-card-top{width:var(--seat-card-w);height:var(--seat-card-h);}
+      .opp-card-top .cnt-badge{font-size:calc(var(--seat-avatar) * .34);}
+      #logPanel{width:clamp(250px,30vw,320px);height:clamp(110px,25vh,178px);}
+      #logArea{min-height:0;}
+      #decisionArea{bottom:clamp(120px,25vh,210px);}
+      #myHandWrap{min-height:calc(var(--hand-card-h) + 26px);}
+    }
+
+    @media (orientation: landscape) and (max-height:430px){
+      :root{
+        --hand-card-w:clamp(52px,6vw,62px);
+        --hand-card-h:calc(var(--hand-card-w) * 1.46);
+        --played-card-w:calc(var(--hand-card-w) * .72);
+        --played-card-h:calc(var(--hand-card-w) * 1.04);
+        --seat-avatar:clamp(42px,12vh,52px);
+      }
+      #topBar{top:max(6px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));}
+      #topBar .icon-btn{width:42px;height:42px;border-radius:10px;}
+      #topBar .icon-btn svg{width:25px;height:25px;}
+      #seatTop{top:max(4px,env(safe-area-inset-top));}
+      #seatLeft{left:max(7px,env(safe-area-inset-left));top:36%;}
+      #seatRight{right:max(7px,env(safe-area-inset-right));top:36%;}
+      .pname,.my-name{font-size:11px;padding:1px 6px;}
+      .faction-badge{min-height:17px;padding:0 6px;font-size:9px;}
+      .opp-card-top .cnt-badge{font-size:calc(var(--seat-avatar) * .36);}
+
+      /* 右上日志在矮屏时收窄压低信息密度，避免压住右侧玩家。 */
+      #logPanel{
+        top:max(8px,env(safe-area-inset-top));
+        right:max(8px,env(safe-area-inset-right));
+        width:clamp(240px,30vw,290px);
+        height:clamp(98px,25vh,118px);
+        padding:7px;
+        border-radius:12px;
+      }
+      #logPanel .log-header{margin-bottom:4px;line-height:1.1;}
+      #logPanel .log-header span{font-size:11px;}
+      .auto-toggle{padding:3px 8px;font-size:11px;}
+      #logArea{font-size:9px;padding:5px;line-height:1.25;}
+      .log-entry{padding:1px 0;}
+
+      /* 出牌区和决策区向中间收拢，给底部手牌/微信栏留空间。 */
+      #played-top{top:18%;}
+      #played-left{left:21%;top:43%;}
+      #played-right{left:79%;top:43%;}
+      #played-bottom{top:49%;}
+      .played-row{gap:2px;min-height:calc(var(--played-card-h) + 4px);}
+      .card.card-played{margin-left:-6px;border-radius:6px;}
+      #decisionArea{bottom:clamp(112px,31vh,146px);gap:7px;min-width:min(520px,92vw);}
+      #actionText{font-size:clamp(15px,4.4vh,18px);min-height:18px;}
+      #decisionBtns,#actions{gap:11px;}
+      #decisionBtns .btn,#actions .btn{height:42px;min-width:112px;padding:0 20px;font-size:16px;border-radius:23px;}
+      #actions{min-height:44px;padding:3px 12px 0;transform:translateY(1px);background:transparent;}
+
+      /* 给左下角头像和牌数让位，不让“玩家1/14张”盖住第一张牌。 */
+      #myHandWrap{
+        width:100%;
+        min-height:calc(var(--hand-card-h) + 14px);
+        padding:10px max(8px,env(safe-area-inset-right)) max(5px,env(safe-area-inset-bottom)) max(112px,env(safe-area-inset-left));
+        justify-content:center;
+      }
+      #myProfile{left:max(7px,env(safe-area-inset-left));bottom:max(3px,env(safe-area-inset-bottom));gap:4px;}
+      #myProfile .avatar-wrap{width:48px;height:48px;}
+      .my-info{gap:2px;padding-bottom:2px;}
+      #myBadge{font-size:10px;padding:1px 6px;min-height:19px;border-radius:9px;}
+      .turn-timer{width:34px;height:34px;font-size:15px;}
+      .timer-slot{width:48px;height:42px;flex-basis:48px;}
+      #timer-bottom{width:34px;height:34px;font-size:15px;margin:0;}
+      #logoMark{top:40%;opacity:.045;}
+    }
+
+    @media (orientation: landscape) and (max-height:360px){
+      :root{--hand-card-w:clamp(48px,5.5vw,56px);--seat-avatar:40px;}
+      #logPanel{height:88px;width:clamp(220px,29vw,260px);}
+      #logArea{font-size:8px;padding:4px;}
+      #seatLeft,#seatRight{top:34%;}
+      #played-bottom{top:47%;}
+      #decisionArea{bottom:100px;}
+      #decisionBtns .btn,#actions .btn{height:38px;min-width:100px;font-size:14px;padding:0 15px;}
+      #myHandWrap{padding-left:max(104px,env(safe-area-inset-left));min-height:calc(var(--hand-card-h) + 12px);}
+      #myProfile .avatar-wrap{width:42px;height:42px;}
+      #myBadge,.my-name{font-size:9px;}
+    }
   </style>
 </head>
 <body>
@@ -706,6 +922,16 @@
 
   <!-- 四方出牌区：每家各自保留本轮最后动作 -->
   <div id="centerArea" aria-hidden="true"></div>
+  <div id="dealStage" aria-hidden="true">
+    <div id="dealDeck">
+      <div class="deal-card-back deal-stack-back"></div>
+      <div class="deal-card-back deal-stack-middle"></div>
+      <div class="deal-card-back deal-stack-front">
+        <div class="deal-back-pattern">捉<br>红<br>三</div>
+      </div>
+    </div>
+    <div class="deal-status">发牌中</div>
+  </div>
   <div class="play-zone" id="played-top"></div>
   <div class="play-zone" id="played-left"></div>
   <div class="play-zone" id="played-right"></div>
@@ -728,7 +954,7 @@
   <div id="myArea">
     <div id="actions">
       <button id="btnPass"       class="btn btn-pass hidden"     onclick="passCards()">不出</button>
-      <div class="turn-timer" id="timer-bottom" aria-label="回合倒计时"></div>
+      <div class="timer-slot"><div class="turn-timer" id="timer-bottom" aria-label="回合倒计时"></div></div>
       <button id="btnPlay"       class="btn btn-play hidden"     onclick="playCards()">出牌</button>
     </div>
     <div id="myHandWrap"><div id="myHand"></div></div>
