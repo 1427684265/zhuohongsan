@@ -582,10 +582,18 @@
     @media(max-height:510px){.avatar-wrap{width:51px;height:51px}.avatar-wrap .avatar-icon{width:28px;height:28px}#myProfile .avatar-wrap{width:55px;height:55px}.pname,.my-name{font-size:12px}#myHandWrap{min-height:104px;padding:12px 6px 0}.card{width:58px;height:85px;padding:5px}.card .corner-tl .c-rank{font-size:23px}.card .corner-tl .c-suit{font-size:15px}.card .center-suit{font-size:39px}.btn{min-width:112px;height:46px;font-size:18px}#decisionArea{bottom:max(108px,29vh)}#played-bottom{top:52%}.turn-timer{width:36px;height:36px;font-size:16px}#timer-top{left:calc(100% + 9px);top:4px}#timer-left{left:calc(100% + 8px);top:4px}#timer-right{right:calc(100% + 8px);top:4px}#timer-bottom{left:45px;top:-18px}.opp-cards{transform:scale(.92);transform-origin:top center;margin-bottom:-3px}}
     /* ===== 斗地主质感视觉升级 ===== */
     body{background:radial-gradient(ellipse at 50% 38%,rgba(69,143,211,.78) 0%,rgba(28,88,158,.52) 37%,transparent 66%),linear-gradient(145deg,#183d80 0%,#245fa6 48%,#163878 100%)}
-    #table{box-shadow:inset 0 -24px 38px rgba(3,12,42,.48)}
-    #table::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:0;background:repeating-linear-gradient(62deg,rgba(255,255,255,.022) 0 1px,transparent 1px 5px),repeating-linear-gradient(-28deg,rgba(3,18,56,.025) 0 1px,transparent 1px 7px);mix-blend-mode:soft-light}
-    #table::after{background:radial-gradient(ellipse at 50% 42%,transparent 38%,rgba(3,13,49,.48) 100%)}
-    #logoMark{top:42%;opacity:.055}#logoMark .logo-suit{fill:#d7e8ff;filter:none}#logoMark .logo-text{color:#d7e8ff;text-shadow:none}
+    #table{
+      background:
+        linear-gradient(180deg,rgba(5,10,28,.06),rgba(20,8,4,.12)),
+        url('./assets/table-background.png') center center / cover no-repeat;
+      box-shadow:inset 0 -18px 32px rgba(22,8,3,.22);
+    }
+    #table::before{
+      content:'';position:absolute;inset:0;pointer-events:none;z-index:0;
+      background:linear-gradient(90deg,rgba(8,12,34,.08),transparent 18% 82%,rgba(8,12,34,.08));
+    }
+    #table::after{background:radial-gradient(ellipse at 50% 45%,transparent 52%,rgba(9,8,22,.24) 100%)}
+    #logoMark{display:none}
 
     #topBar .icon-btn{width:48px;height:48px;border-radius:11px;background:linear-gradient(145deg,rgba(7,31,82,.66),rgba(8,25,65,.42));border:1px solid rgba(172,210,255,.15);box-shadow:inset 0 1px rgba(255,255,255,.12),0 4px 12px rgba(1,11,40,.3)}
     #topBar .icon-btn svg{width:29px;height:29px;stroke:#f3f8ff}
