@@ -132,7 +132,7 @@
 
     .pname{font-size:11px;color:#f1f5f9;font-weight:600;white-space:nowrap;max-width:72px;overflow:hidden;text-overflow:ellipsis;line-height:1.2;}
 
-    /* 对手手牌堆叠（牌背图标，剩余牌数标注于其上） */
+    /* 对手手牌：只显示一张牌背，剩余牌数直接标注于牌面 */
     .opp-cards{
       position:relative;
       width:30px;height:38px;
@@ -140,12 +140,7 @@
     }
     .opp-cards::before,
     .opp-cards::after{
-      content:'';position:absolute;
-      width:26px;height:34px;
-      background:linear-gradient(145deg,#1a4a8a,#0d2a52);
-      border:1px solid rgba(255,255,255,0.14);
-      border-radius:5px;
-      box-shadow:0 2px 6px rgba(0,0,0,0.45);
+      content:none;
     }
     .opp-cards::before{top:4px;left:3px;transform:rotate(-7deg);opacity:.55;}
     .opp-cards::after {top:2px;left:1px;transform:rotate(-3deg);opacity:.75;}
@@ -160,12 +155,13 @@
       font-size:12px;font-weight:900;color:#fff;
     }
     .opp-card-top .cnt-badge{
-      min-width:16px;height:16px;padding:0 4px;
-      background:rgba(255,215,0,0.85);
-      color:#2a1600;border-radius:8px;
-      font-size:10px;line-height:16px;font-weight:800;
+      min-width:0;height:auto;padding:0;
+      background:transparent;
+      color:#fff;border-radius:0;
+      font-size:15px;line-height:1;font-weight:900;
       text-align:center;
-      box-shadow:0 1px 3px rgba(0,0,0,0.4);
+      text-shadow:0 2px 3px rgba(0,8,35,.95),0 0 4px rgba(0,0,0,.7);
+      box-shadow:none;
     }
 
     /* ===== 中央出牌区（仅展示已出的牌） ===== */
@@ -458,9 +454,9 @@
     }
     #dealStage.visible{opacity:1;visibility:visible;transition-delay:0s;}
     #dealDeck{
-      position:relative;width:58px;height:82px;
+      position:absolute;left:50%;top:40%;width:58px;height:82px;z-index:100;
       filter:drop-shadow(0 12px 16px rgba(1,10,35,.36));
-      transform:translateZ(0);
+      transform:translate(-50%,-50%) translateZ(0);
     }
     .deal-card-back{
       width:58px;height:82px;border-radius:7px;
@@ -469,21 +465,20 @@
         linear-gradient(135deg,rgba(255,255,255,.2),transparent 30%),
         repeating-linear-gradient(45deg,rgba(255,255,255,.08) 0 2px,transparent 2px 6px),
         linear-gradient(145deg,#4b96d2,#1f5797 58%,#143d78);
-      box-shadow:inset 0 0 0 2px rgba(13,49,100,.48),inset 0 0 0 4px rgba(225,245,255,.38);
+      box-shadow:0 5px 12px rgba(1,10,35,.38);
       display:grid;place-items:center;color:rgba(235,248,255,.86);
     }
-    .deal-stack-back,.deal-stack-middle,.deal-stack-front{position:absolute;inset:0;}
-    .deal-stack-back{transform:translate(7px,6px) rotate(4deg);opacity:.55;}
-    .deal-stack-middle{transform:translate(4px,3px) rotate(2deg);opacity:.76;}
+    .deal-stack-front{position:absolute;inset:0;}
     .deal-stack-front{transform:translate(0,0);}
     .deal-back-pattern{
-      width:31px;height:52px;border:1px solid rgba(238,249,255,.42);border-radius:15px;
+      width:31px;height:52px;border:0;border-radius:0;
       display:grid;place-items:center;color:#e8f7ff;
       font-size:11px;font-weight:950;line-height:1.05;text-align:center;
       text-shadow:0 1px 2px rgba(4,26,73,.72);
-      background:rgba(15,62,121,.2);
+      background:transparent;
     }
     .deal-status{
+      display:none;
       margin-top:13px;padding:5px 17px;border-radius:999px;
       border:1px solid rgba(255,239,166,.68);
       color:#6c3000;background:linear-gradient(180deg,#fff1a1,#ffc13c 52%,#ec7c1d);
@@ -687,7 +682,14 @@
       text-shadow:0 1px 3px rgba(0,0,0,.45);
     }
     #logPanel .log-header span{font-size:12px;}
-    #logPanel .log-close{display:none!important;}
+    #logPanel .log-close{
+      display:flex!important;
+      flex:0 0 auto;
+      margin-left:2px;
+      background:rgba(255,255,255,.08);
+    }
+    #logPanel .log-close:active{background:rgba(255,255,255,.18);transform:scale(.94);}
+    #logPanel.closed{display:none!important;}
     .auto-toggle{
       appearance:none;border:1px solid rgba(255,255,255,.26);border-radius:999px;
       padding:4px 10px;background:rgba(12,45,101,.72);color:#e9f6ff;
@@ -847,6 +849,13 @@
       #myProfile .avatar-wrap{width:42px;height:42px;}
       #myBadge,.my-name{font-size:9px;}
     }
+    /* 最终覆盖：所有横屏尺寸都保持单张牌背和白色牌数。 */
+    .opp-cards::before,.opp-cards::after{content:none!important;display:none!important;}
+    .opp-card-top .cnt-badge{
+      min-width:0!important;height:auto!important;padding:0!important;border:0!important;
+      background:transparent!important;color:#fff!important;border-radius:0!important;
+      box-shadow:none!important;
+    }
   </style>
 </head>
 <body>
@@ -932,8 +941,6 @@
   <div id="centerArea" aria-hidden="true"></div>
   <div id="dealStage" aria-hidden="true">
     <div id="dealDeck">
-      <div class="deal-card-back deal-stack-back"></div>
-      <div class="deal-card-back deal-stack-middle"></div>
       <div class="deal-card-back deal-stack-front">
         <div class="deal-back-pattern">捉<br>红<br>三</div>
       </div>
@@ -990,7 +997,7 @@
   <div class="log-header">
     <span>调试日志</span>
     <button id="autoPlayBtn" class="auto-toggle" type="button" aria-pressed="false" onclick="toggleAutoPlay()">托管</button>
-    <button class="log-close" onclick="toggleLog()">
+    <button class="log-close" type="button" aria-label="关闭调试日志" title="关闭" onclick="closeLog()">
       <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
     </button>
   </div>
@@ -1013,7 +1020,20 @@
 window.toggleLog = function(){
   const p = document.getElementById('logPanel');
   if (!p) return;
-  p.classList.toggle('open');
+  p.classList.remove('closed');
+  p.classList.add('open');
+  const toggle = document.getElementById('logToggle');
+  if (toggle) toggle.style.removeProperty('display');
+};
+
+window.closeLog = function(){
+  const p = document.getElementById('logPanel');
+  if (!p) return;
+  p.classList.add('closed');
+  p.classList.remove('open');
+  // 关闭后保留一个小入口，方便再次打开日志面板。
+  const toggle = document.getElementById('logToggle');
+  if (toggle) toggle.style.setProperty('display','flex','important');
 };
 
 // 开始界面装饰牌

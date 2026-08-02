@@ -56,11 +56,7 @@ export function dealCards(playerCount: number): Card[][] {
     hands[i % playerCount].push(deck[i]);
   }
 
-  // 每个玩家手牌排序（按点数降序，方便查看）
-  for (const hand of hands) {
-    sortHand(hand);
-  }
-
+  // 保留真实轮流发牌顺序；客户端在发牌动画结束后再计算最终展示排序。
   return hands;
 }
 
